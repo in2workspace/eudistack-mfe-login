@@ -107,9 +107,6 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   readonly accessColumnMinWidth = computed(() => this.qrSize() + QR_FRAME_ALLOWANCE_PX);
 
-  /** Last QR content, so change detection does not rebuild the URL until its inputs change. */
-  private qrDataCache = { key: '', value: '' };
-
   private sseSub?: Subscription;
   private timerSub?: Subscription;
   private themeSub?: Subscription;
@@ -149,32 +146,20 @@ export class LoginComponent implements OnInit, OnDestroy {
     }
   }
 
-  get walletUrl(): string | null {
-    if (this.tenantService.isCanonical()) {
-      return '/wallet';
-    }
-    return this.tenantService.resolvedEnv()?.wallet ?? null;
-  }
-
-  /** Address opened by the same-device button: the tenant's wallet as configured (relative on canonical tenants). */
+  /** Address opened by the same-device button: `<wallet>/protocol/callback?authorization_request=<request>`, or '' without a usable wallet. */
   get walletRedirectUrl(): string {
-    return this.buildWalletAddress(this.walletUrl);
+    return this.buildWalletAddress(this.walletBase());
   }
 
   /**
    * Content of the login QR. A phone camera only opens https addresses (the
    * Wallet App is a PWA and cannot handle `openid4vp://`), so the QR carries
-   * the same wallet address as the button, made absolute against this page's
-   * origin. Without a wallet for the tenant it falls back to the Verifier's
-   * `openid4vp://` request, which the wallet's own scanner reads.
+   * the same wallet address as the button. Without a usable wallet for the
+   * tenant it falls back to the Verifier's `openid4vp://` request, which the
+   * wallet's own scanner reads.
    */
   get qrData(): string {
-    const walletUrl = this.walletUrl;
-    const key = `${walletUrl ?? ''}\n${this.authRequest}`;
-    if (key !== this.qrDataCache.key) {
-      this.qrDataCache = { key, value: this.resolveQrData(walletUrl) };
-    }
-    return this.qrDataCache.value;
+    return this.walletRedirectUrl || this.authRequest;
   }
 
   copyAuthRequest(): void {
@@ -230,23 +215,39 @@ export class LoginComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Absolute wallet address for the QR, or the `openid4vp://` request when there is none. */
-  private resolveQrData(walletUrl: string | null): string {
-    if (!walletUrl) return this.authRequest;
+  /**
+   * Absolute base address of the tenant's wallet, or `null` when there is no usable one.
+   * Canonical tenants serve the wallet under `/wallet` of this login's own origin.
+   * A configured address (custom domains) must be absolute and `https:`: without a
+   * scheme it would resolve as a path of the login page, and over `http:` the wallet
+   * would be opened unprotected.
+   */
+  private walletBase(): URL | null {
     try {
-      return this.buildWalletAddress(new URL(walletUrl, window.location.origin).href) || this.authRequest;
+      if (this.tenantService.isCanonical()) {
+        return new URL('/wallet', window.location.origin);
+      }
+      const configured = this.tenantService.resolvedEnv()?.wallet;
+      if (!configured) return null;
+      const url = new URL(configured);
+      return url.protocol === 'https:' ? url : null;
     } catch {
-      // The tenant's wallet address cannot be parsed as a URL: a broken link in the QR
-      // would help nobody, so fall back to the request the wallet's scanner reads.
-      return this.authRequest;
+      // Not parseable as an absolute URL: no wallet address rather than a broken link.
+      return null;
     }
   }
 
-  /** Single builder of the wallet address, shared by the QR and the same-device button. */
-  private buildWalletAddress(walletUrl: string | null): string {
-    if (!this.authRequest || !walletUrl) return '';
-    const base = walletUrl.replace(/\/+$/, '');
-    return `${base}/protocol/callback?authorization_request=${encodeURIComponent(this.authRequest)}`;
+  /**
+   * Single builder of the wallet address, shared by the QR and the same-device button.
+   * Works on the URL rather than on the string, so a query or fragment in the base
+   * cannot swallow the `authorization_request` parameter.
+   */
+  private buildWalletAddress(base: URL | null): string {
+    if (!this.authRequest || !base) return '';
+    const url = new URL(base.href);
+    url.pathname = `${url.pathname.replace(/\/+$/, '')}/protocol/callback`;
+    url.searchParams.set('authorization_request', this.authRequest);
+    return url.href;
   }
 
   private requestWallet(): void {

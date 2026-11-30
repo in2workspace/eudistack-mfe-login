@@ -125,9 +125,16 @@ describe('LoginComponent', () => {
     return TestBed.inject(LoginMethodsService).startWallet as jest.Mock;
   }
 
+  // Several suites replace window.location with a bare { href } mock. Restore the real one after
+  // every test: the wallet address resolves against location.origin.
+  const realLocation = Object.getOwnPropertyDescriptor(window, 'location');
+
   afterEach(() => {
     jest.restoreAllMocks();
     fixture?.destroy();
+    if (realLocation) {
+      Object.defineProperty(window, 'location', realLocation);
+    }
   });
 
   // --- Initialization ---
@@ -708,14 +715,14 @@ describe('LoginComponent', () => {
       expect(component.walletRedirectUrl).toBe('');
     });
 
-    it('canonical: builds wallet URL using /wallet base', () => {
+    it('canonical: builds wallet URL using /wallet of the login origin', () => {
       createComponent(
         { authRequest: 'https://verifier.example.com/oid4vp/auth?nonce=abc&state=s1' },
         { isCanonical: true }
       );
       fixture.detectChanges();
 
-      const expected = '/wallet/protocol/callback?authorization_request=' +
+      const expected = `${window.location.origin}/wallet/protocol/callback?authorization_request=` +
         encodeURIComponent('https://verifier.example.com/oid4vp/auth?nonce=abc&state=s1');
       expect(component.walletRedirectUrl).toBe(expected);
     });
@@ -758,7 +765,7 @@ describe('LoginComponent', () => {
       createComponent({ authRequest: 'not-a-url' }, { isCanonical: true });
       fixture.detectChanges();
 
-      const expected = '/wallet/protocol/callback?authorization_request=' +
+      const expected = `${window.location.origin}/wallet/protocol/callback?authorization_request=` +
         encodeURIComponent('not-a-url');
       expect(component.walletRedirectUrl).toBe(expected);
     });
@@ -826,11 +833,11 @@ describe('LoginComponent', () => {
       component.ngOnDestroy();
     });
 
-    it('AC-06: on the canonical tenant the same-device button keeps the relative address', () => {
+    it('AC-06: on the canonical tenant the same-device button opens the same absolute address', () => {
       createComponent({ authRequest: AUTH_REQUEST, state: 's1' }, { isCanonical: true });
       fixture.detectChanges();
 
-      expect(component.walletRedirectUrl).toBe(`/wallet/protocol/callback?authorization_request=${encodeURIComponent(AUTH_REQUEST)}`);
+      expect(component.walletRedirectUrl).toBe(`https://sandbox.dev.eudistack.net/wallet/protocol/callback?authorization_request=${encodeURIComponent(AUTH_REQUEST)}`);
       component.ngOnDestroy();
     });
 
@@ -858,6 +865,35 @@ describe('LoginComponent', () => {
       expect(qrdata()).toBe(
         `https://wallet.cgcom.example.com/protocol/callback?authorization_request=${encodeURIComponent(AUTH_REQUEST)}`
       );
+      component.ngOnDestroy();
+    });
+
+    it('EC-01: a query or fragment in the wallet address does not swallow the request', () => {
+      createComponent(
+        { authRequest: AUTH_REQUEST, state: 's1' },
+        { isCanonical: false, resolvedEnv: { ...CUSTOM_ENV, wallet: 'https://wallet.cgcom.example.com/app/?lang=es#home' } }
+      );
+      fixture.detectChanges();
+
+      const url = new URL(qrdata());
+      expect(url.origin + url.pathname).toBe('https://wallet.cgcom.example.com/app/protocol/callback');
+      expect(url.searchParams.get('authorization_request')).toBe(AUTH_REQUEST);
+      expect(url.searchParams.get('lang')).toBe('es');
+      component.ngOnDestroy();
+    });
+
+    it.each([
+      ['an empty address', ''],
+      ['an http: address', 'http://wallet.cgcom.example.com'],
+      ['an address without scheme', 'wallet.cgcom.example.com'],
+      ['an address that is not a URL', 'https://['],
+    ])('ES-01: with %s the QR keeps the openid4vp:// request and there is no button', (_case, wallet) => {
+      createComponent({ authRequest: AUTH_REQUEST, state: 's1' }, { isCanonical: false, resolvedEnv: { ...CUSTOM_ENV, wallet } });
+      fixture.detectChanges();
+
+      expect(qrdata()).toBe(AUTH_REQUEST);
+      expect(component.walletRedirectUrl).toBe('');
+      expect(fixture.debugElement.query(By.css('.wallet-cta'))).toBeNull();
       component.ngOnDestroy();
     });
 
@@ -961,7 +997,7 @@ describe('LoginComponent', () => {
 
       component.openWallet();
 
-      const expectedUrl = '/wallet/protocol/callback?authorization_request=' +
+      const expectedUrl = `${window.location.origin}/wallet/protocol/callback?authorization_request=` +
         encodeURIComponent('https://verifier.example.com/oid4vp/auth?nonce=abc');
       expect(window.open).toHaveBeenCalledWith(expectedUrl, '_blank');
     });
