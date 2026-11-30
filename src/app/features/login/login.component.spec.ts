@@ -879,6 +879,7 @@ describe('LoginComponent', () => {
       expect(url.origin + url.pathname).toBe('https://wallet.cgcom.example.com/app/protocol/callback');
       expect(url.searchParams.get('authorization_request')).toBe(AUTH_REQUEST);
       expect(url.searchParams.get('lang')).toBe('es');
+      expect(url.hash).toBe('');
       component.ngOnDestroy();
     });
 
@@ -888,12 +889,15 @@ describe('LoginComponent', () => {
       ['an address without scheme', 'wallet.cgcom.example.com'],
       ['an address that is not a URL', 'https://['],
     ])('ES-01: with %s the QR keeps the openid4vp:// request and there is no button', (_case, wallet) => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
       createComponent({ authRequest: AUTH_REQUEST, state: 's1' }, { isCanonical: false, resolvedEnv: { ...CUSTOM_ENV, wallet } });
       fixture.detectChanges();
 
       expect(qrdata()).toBe(AUTH_REQUEST);
       expect(component.walletRedirectUrl).toBe('');
       expect(fixture.debugElement.query(By.css('.wallet-cta'))).toBeNull();
+      // An empty address means "no wallet"; anything else configured but unusable is reported once.
+      expect(warn).toHaveBeenCalledTimes(wallet ? 1 : 0);
       component.ngOnDestroy();
     });
 

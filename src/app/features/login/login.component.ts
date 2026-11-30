@@ -123,6 +123,35 @@ export class LoginComponent implements OnInit, OnDestroy {
   private readonly loginMethodsService = inject(LoginMethodsService);
   private readonly certificateLoginService = inject(CertificateLoginService);
 
+  /**
+   * Absolute base address of the tenant's wallet, or `null` when there is no usable one.
+   * Canonical tenants serve the wallet under `/wallet` of this login's own origin.
+   * A configured address (custom domains) must be absolute and `https:`: without a
+   * scheme it would resolve as a path of the login page, and over `http:` the wallet
+   * would be opened unprotected. A rejected address is reported once per tenant
+   * configuration (a `computed`, not a call per change detection) so the
+   * misconfiguration does not go unnoticed behind the `openid4vp://` fallback.
+   */
+  private readonly walletBase = computed<URL | null>(() => {
+    if (this.tenantService.isCanonical()) {
+      try {
+        return new URL('/wallet', window.location.origin);
+      } catch {
+        return null; // No usable origin to anchor the wallet to: keep the openid4vp:// request.
+      }
+    }
+    const configured = this.tenantService.resolvedEnv()?.wallet;
+    if (!configured) return null;
+    try {
+      const url = new URL(configured);
+      if (url.protocol === 'https:') return url;
+      console.warn(`Tenant wallet address "${configured}" is not https: the login QR falls back to the openid4vp:// request.`);
+    } catch {
+      console.warn(`Tenant wallet address "${configured}" is not an absolute URL: the login QR falls back to the openid4vp:// request.`);
+    }
+    return null;
+  });
+
   constructor(
     private route: ActivatedRoute,
     private sseService: SseService,
@@ -216,35 +245,15 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Absolute base address of the tenant's wallet, or `null` when there is no usable one.
-   * Canonical tenants serve the wallet under `/wallet` of this login's own origin.
-   * A configured address (custom domains) must be absolute and `https:`: without a
-   * scheme it would resolve as a path of the login page, and over `http:` the wallet
-   * would be opened unprotected.
-   */
-  private walletBase(): URL | null {
-    try {
-      if (this.tenantService.isCanonical()) {
-        return new URL('/wallet', window.location.origin);
-      }
-      const configured = this.tenantService.resolvedEnv()?.wallet;
-      if (!configured) return null;
-      const url = new URL(configured);
-      return url.protocol === 'https:' ? url : null;
-    } catch {
-      // Not parseable as an absolute URL: no wallet address rather than a broken link.
-      return null;
-    }
-  }
-
-  /**
    * Single builder of the wallet address, shared by the QR and the same-device button.
    * Works on the URL rather than on the string, so a query or fragment in the base
-   * cannot swallow the `authorization_request` parameter.
+   * cannot swallow the `authorization_request` parameter. The base's fragment is
+   * dropped: it belongs to the wallet page, not to the callback route.
    */
   private buildWalletAddress(base: URL | null): string {
     if (!this.authRequest || !base) return '';
     const url = new URL(base.href);
+    url.hash = '';
     url.pathname = `${url.pathname.replace(/\/+$/, '')}/protocol/callback`;
     url.searchParams.set('authorization_request', this.authRequest);
     return url.href;
