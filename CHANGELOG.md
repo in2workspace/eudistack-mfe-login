@@ -6,7 +6,7 @@
 
 ### Changed
 
-- **EUD-388 — the login QR opens with the phone camera**: the QR now carries the tenant wallet address with the request, `<wallet>/protocol/callback?authorization_request=<openid4vp:// request, URL-encoded>`, instead of the bare `openid4vp://` link, which no app on the phone could open (the Wallet App is a PWA). It is the same absolute address the same-device button opens, built by one function: login origin + `/wallet` on canonical tenants, and the configured wallet address on custom domains, used only when it is absolute and `https:`. The wallet's own scanner still reads it. Without a usable wallet address the QR keeps the `openid4vp://` request and there is no button; «Copy access code» still copies the `openid4vp://` request. Only this MFE changes: the Verifier and the Wallet App are untouched.
+- **EUD-388 — the login QR opens with the phone camera**: the QR now carries the tenant wallet address with the request, `<wallet>/protocol/callback?authorization_request=<openid4vp:// request, URL-encoded>`, instead of the bare `openid4vp://` link, which no app on the phone could open (the Wallet App is a PWA). It is the same absolute address the same-device button opens, built by one function: login origin + `/wallet` on canonical tenants, and the configured wallet address on custom domains, used only when it is absolute and `https:` (a rejected address is logged once as a console warning; a fragment in it is dropped). The wallet's own scanner still reads it. Without a usable wallet address the QR keeps the `openid4vp://` request and there is no button; «Copy access code» still copies the `openid4vp://` request. Only this MFE changes: the Verifier and the Wallet App are untouched.
 
 ### Added
 
