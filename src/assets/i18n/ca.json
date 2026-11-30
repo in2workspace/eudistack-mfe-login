@@ -34,6 +34,7 @@
   "login.methods.levelNotice.substantial": "Aquesta aplicació demana un nivell de seguretat substancial.",
   "login.changeMethod": "Canviar de mètode",
   "login.backToApplication": "Tornar a l'aplicació",
+  "login.returnUnavailable": "Per tornar, obre de nou l'aplicació des de la qual has entrat.",
   "login.certificate.title": "Entra amb el teu certificat digital",
   "login.certificate.description": "En continuar, el navegador et demanarà que triïs el teu certificat. Fes servir el teu certificat personal: DNIe, FNMT…",
   "login.certificate.continue": "Continuar",

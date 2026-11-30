@@ -34,6 +34,7 @@
   "login.methods.levelNotice.substantial": "This application requires a substantial level of assurance.",
   "login.changeMethod": "Use another method",
   "login.backToApplication": "Back to the application",
+  "login.returnUnavailable": "To go back, open the application you came from again.",
   "login.certificate.title": "Sign in with your digital certificate",
   "login.certificate.description": "When you continue, your browser will ask you to choose your certificate. Use your personal certificate: DNIe, FNMT…",
   "login.certificate.continue": "Continue",

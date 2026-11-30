@@ -192,6 +192,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.leaveWalletStep();
     this.certificateSub?.unsubscribe();
     this.certificateErrorReason.set(null);
+    this.returnUnavailable.set(false);
     this.step.set('methods');
   }
 
@@ -218,11 +219,12 @@ export class LoginComponent implements OnInit, OnDestroy {
         return;
       }
       this.aborting = false;
-      // Any other certificate error may leave the login alive, with another method to try.
+      this.returnUnavailable.set(true);
+      // Any other certificate error may leave the login alive, with another method to try:
+      // its screen stays and only drops the way back.
       if (this.step() !== 'error' || this.certificateErrorReason() === 'login_not_found') {
         this.markTimedOut();
         this.step.set('expired');
-        this.returnUnavailable.set(true);
       }
     });
   }

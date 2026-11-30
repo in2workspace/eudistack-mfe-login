@@ -59,6 +59,7 @@
         *ngIf="step() === 'error' && certificateErrorReason() as reason"
         [reason]="reason"
         [canChangeMethod]="hasOtherMethods() && reason !== 'internal_error'"
+        [returnUnavailable]="returnUnavailable()"
         (changeMethod)="changeMethod()"
         (backToApplication)="backToApplication()">
       </app-certificate-error>

@@ -699,7 +699,7 @@ describe('LoginComponent', () => {
       expect(query('button')).toBeNull();
     });
 
-    it('keeps any other certificate error, with its way out, when the login cannot be aborted', () => {
+    it('keeps any other certificate error, without a dead way back, when the login cannot be aborted', () => {
       mockLocation();
       showCertificate();
       loginMock().mockReturnValue(of({ reason: 'certificate_expired' }));
@@ -711,10 +711,25 @@ describe('LoginComponent', () => {
       expect(component.step()).toBe('error');
       expect(component.certificateErrorReason()).toBe('certificate_expired');
       expect(query('.timeout-card')).toBeNull();
+      expect(query('app-certificate-error .return-unavailable').nativeElement.textContent)
+        .toContain('login.returnUnavailable');
+      expect(query('app-certificate-error .back-to-application')).toBeNull();
       expect(query('app-certificate-error .primary-action')).toBeTruthy();
     });
 
-    it('lets the user ask to return again after an abort that found no address', () => {
+    it('leaves no button after an internal error when the login cannot be aborted', () => {
+      mockLocation();
+      showCertificate();
+      loginMock().mockReturnValue(of({ reason: 'internal_error' }));
+      click('app-certificate-step .primary-action');
+
+      click('app-certificate-error .back-to-application');
+
+      expect(query('app-certificate-error .return-unavailable')).toBeTruthy();
+      expect(query('button')).toBeNull();
+    });
+
+    it('offers «Volver a la aplicación» again after changing method', () => {
       mockLocation();
       showCertificate();
       loginMock().mockReturnValue(of({ reason: 'certificate_expired' }));
@@ -722,8 +737,10 @@ describe('LoginComponent', () => {
       click('app-certificate-error .back-to-application');
       (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
 
-      click('app-certificate-error .back-to-application');
+      click('app-certificate-error .primary-action');
+      click('app-method-selection .back-to-application');
 
+      expect(component.returnUnavailable()).toBe(false);
       expect(window.location.href).toBe(RP_ERROR_REDIRECT);
     });
 

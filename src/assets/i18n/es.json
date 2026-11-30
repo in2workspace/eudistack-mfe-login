@@ -34,6 +34,7 @@
   "login.methods.levelNotice.substantial": "Esta aplicación pide un nivel de seguridad sustancial.",
   "login.changeMethod": "Cambiar de método",
   "login.backToApplication": "Volver a la aplicación",
+  "login.returnUnavailable": "Para volver, abre de nuevo la aplicación desde la que has entrado.",
   "login.certificate.title": "Entra con tu certificado digital",
   "login.certificate.description": "Al continuar, tu navegador te pedirá que elijas tu certificado. Usa tu certificado personal: DNIe, FNMT…",
   "login.certificate.continue": "Continuar",
