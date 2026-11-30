@@ -254,7 +254,9 @@ export class LoginComponent implements OnInit, OnDestroy {
     if (!this.authRequest || !base) return '';
     const url = new URL(base.href);
     url.hash = '';
-    url.pathname = `${url.pathname.replace(/\/+$/, '')}/protocol/callback`;
+    let path = url.pathname;
+    while (path.endsWith('/')) path = path.slice(0, -1); // linear, unlike a /\/+$/ regex
+    url.pathname = `${path}/protocol/callback`;
     url.searchParams.set('authorization_request', this.authRequest);
     return url.href;
   }
