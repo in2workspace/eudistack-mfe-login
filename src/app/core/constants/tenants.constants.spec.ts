@@ -10,6 +10,10 @@ describe('KNOWN_TENANTS', () => {
   it('should include localhost', () => {
     expect(KNOWN_TENANTS).toContain('localhost');
   });
+
+  it('should include dome-dev2, the DOME DEV2 tenant', () => {
+    expect(KNOWN_TENANTS).toContain('dome-dev2');
+  });
 });
 
 describe('FALLBACK_TENANT', () => {
