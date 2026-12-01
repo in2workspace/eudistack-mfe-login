@@ -59,6 +59,7 @@
         *ngIf="step() === 'error' && certificateErrorReason() as reason"
         [reason]="reason"
         [canChangeMethod]="hasOtherMethods() && reason !== 'internal_error'"
+        [returnUnavailable]="returnUnavailable()"
         (changeMethod)="changeMethod()"
         (backToApplication)="backToApplication()">
       </app-certificate-error>
@@ -182,7 +183,7 @@
 
       <!-- Timeout message -->
       <div class="card timeout-card" *ngIf="timedOut" role="alert">
-        <p>{{ 'login.timeout' | translate }}</p>
+        <p>{{ (returnUnavailable() ? 'login.timeoutReturnToApp' : 'login.timeout') | translate }}</p>
       </div>
 
       <!-- Error message -->

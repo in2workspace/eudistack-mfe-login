@@ -15,6 +15,7 @@ import { CertificateLoginReason } from '../../../core/services/certificate-login
 export class CertificateErrorComponent {
   readonly reason = input.required<CertificateLoginReason>();
   readonly canChangeMethod = input(false);
+  readonly returnUnavailable = input(false);
   readonly changeMethod = output<void>();
   readonly backToApplication = output<void>();
 }
