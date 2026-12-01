@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [3.4.2] - 2026-12-01
+
 ### Added
 
 - **EUD-392 — DOME DEV2 tenant**: `dome-dev2` is a known tenant (`KNOWN_TENANTS`), so the login resolves it from `dome-dev2.stg.eudistack.net`.
