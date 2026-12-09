@@ -42,7 +42,7 @@
   "login.certificate.error.title": "No hemos podido usar este certificado",
   "login.certificate.reason.certificate_missing": "No has elegido ningún certificado. Para elegir uno, cierra el navegador y vuelve a empezar.",
   "login.certificate.reason.certificate_not_qualified": "Este certificado no es cualificado. Usa tu DNIe o un certificado personal reconocido.",
-  "login.certificate.reason.certificate_not_natural_person": "Es un certificado de representante o de sello. Necesitas tu certificado personal. Para elegir otro, cierra el navegador y vuelve a empezar.",
+  "login.certificate.reason.certificate_not_natural_person": "Es un sello o un certificado de entidad, no de una persona. Necesitas tu certificado personal. Para elegir otro, cierra el navegador y vuelve a empezar.",
   "login.certificate.reason.certificate_expired": "Tu certificado está caducado.",
   "login.certificate.reason.certificate_revoked": "Tu certificado está revocado.",
   "login.certificate.reason.trust_validation_unavailable": "Ahora no podemos comprobar tu certificado. Inténtalo más tarde o entra con otro método.",

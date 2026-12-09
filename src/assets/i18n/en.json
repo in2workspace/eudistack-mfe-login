@@ -42,7 +42,7 @@
   "login.certificate.error.title": "We could not use this certificate",
   "login.certificate.reason.certificate_missing": "You did not choose a certificate. To choose one, close the browser and start again.",
   "login.certificate.reason.certificate_not_qualified": "This certificate is not qualified. Use your DNIe or a recognised personal certificate.",
-  "login.certificate.reason.certificate_not_natural_person": "This is a representative or seal certificate. You need your personal certificate. To choose another one, close the browser and start again.",
+  "login.certificate.reason.certificate_not_natural_person": "This is a seal or an entity certificate, not a person's. You need your personal certificate. To choose another one, close the browser and start again.",
   "login.certificate.reason.certificate_expired": "Your certificate has expired.",
   "login.certificate.reason.certificate_revoked": "Your certificate has been revoked.",
   "login.certificate.reason.trust_validation_unavailable": "We cannot check your certificate right now. Try again later or use another method.",
