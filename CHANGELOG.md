@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [3.4.3] - 2026-12-09
+
+### Changed
+
+- **EUD-402 — the `certificate_not_natural_person` message no longer mentions representatives**: the Verifier now accepts the qualified certificates of a natural person linked to an entity (corporate, professional body, public employee, representative), so the message says it is a seal or an entity certificate, not a person's, in es, en and ca.
+
 ## [3.4.2] - 2026-12-01
 
 ### Added
