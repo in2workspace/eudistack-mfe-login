@@ -7,7 +7,7 @@ import { SafeHtml } from '@angular/platform-browser';
 import { QRCodeComponent } from 'angularx-qrcode';
 import { TranslateModule } from '@ngx-translate/core';
 import { forkJoin, fromEvent, Observable, Subscription, timer } from 'rxjs';
-import { debounceTime, map, switchMap, tap } from 'rxjs/operators';
+import { debounceTime, map, tap } from 'rxjs/operators';
 import { SSE_VALIDATION_CODE, SseService, SseValidationError } from '../../core/services/sse.service';
 import { LoginSessionService } from '../../core/services/login-session.service';
 import { LoginMethod, LoginMethodsService } from '../../core/services/login-methods.service';
@@ -72,6 +72,8 @@ export class LoginComponent implements OnInit, OnDestroy {
   headerHtml: SafeHtml | null = null;
   footerHtml: SafeHtml | null = null;
   timedOut = false;
+  /** The wallet code expired; the login is still alive and a new code can be asked for. */
+  readonly walletCodeExpired = signal(false);
   errorMessage = '';
   copied = false;
   waitingForVerification = false;
@@ -368,15 +370,22 @@ export class LoginComponent implements OnInit, OnDestroy {
 
     this.startCountdown(timeoutMs);
 
-    this.timerSub = timer(timeoutMs).pipe(
-      tap(() => this.markTimedOut()),
-      switchMap(() => this.resolveReturnUrl())
-    ).subscribe(returnUrl => {
-      if (returnUrl) {
-        this.sseSub?.unsubscribe();
-        window.location.href = returnUrl;
-      }
+    // When the code expires the holder stays here and can ask for a new one or change method
+    // (UX CGCOM, punto 2): no abort and no automatic return to the application. A login that is
+    // already gone answers the new code with 404 and goes to the expired screen as before.
+    this.timerSub = timer(timeoutMs).subscribe(() => {
+      this.sseSub?.unsubscribe();
+      this.waitingForVerification = false;
+      this.clearCountdown();
+      this.walletCodeExpired.set(true);
     });
+  }
+
+  /** «Generar un código nuevo» after the wallet code expired. */
+  regenerateWalletCode(): void {
+    this.walletCodeExpired.set(false);
+    this.leaveWalletStep();
+    this.requestWallet();
   }
 
   private markTimedOut(): void {

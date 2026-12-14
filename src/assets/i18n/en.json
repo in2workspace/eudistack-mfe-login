@@ -59,5 +59,7 @@
   "error.clientUrl": "Client URL",
   "error.copy": "Copy details",
   "error.copied": "Copied!",
-  "error.back": "Go back"
+  "error.back": "Go back",
+  "login.walletCodeExpired": "The code has expired.",
+  "login.newWalletCode": "Generate a new code"
 }

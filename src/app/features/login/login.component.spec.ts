@@ -456,12 +456,12 @@ describe('LoginComponent', () => {
       fixture.detectChanges();
 
       tick(59_999);
-      expect(component.timedOut).toBe(false);
+      expect(component.walletCodeExpired()).toBe(false);
 
       tick(1);
-      expect(component.timedOut).toBe(true);
-      expect(TestBed.inject(LoginSessionService).abort).toHaveBeenCalledWith('s123');
-      tick(3000);
+      expect(component.walletCodeExpired()).toBe(true);
+      expect(component.timedOut).toBe(false);
+      expect(TestBed.inject(LoginSessionService).abort).not.toHaveBeenCalled();
       component.ngOnDestroy();
     }));
 
@@ -1420,232 +1420,63 @@ describe('LoginComponent', () => {
 
   // --- Timeout redirect ---
 
-  describe('timeout redirect', () => {
-    it('should set timedOut to true and stop waiting after 120 seconds', fakeAsync(() => {
-      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      fixture.detectChanges();
-
-      tick(120_000);
-
-      expect(component.timedOut).toBe(true);
-      expect(component.waitingForVerification).toBe(false);
-
-      component.ngOnDestroy();
-      tick(3000);
-    }));
-
+  describe('wallet code expiry (UX CGCOM, punto 2)', () => {
     function mockLocation() {
-      Object.defineProperty(window, 'location', {
-        value: { href: '' },
-        writable: true,
-        configurable: true
-      });
+      Object.defineProperty(window, 'location', { value: { href: '' }, writable: true, configurable: true });
     }
 
-    function abortMock(): jest.Mock {
-      return TestBed.inject(LoginSessionService).abort as jest.Mock;
-    }
-
-    const RP_ERROR_REDIRECT =
-      'https://marketplace.dome.example/callback?error=access_denied&error_description=login_timeout&state=s123';
-
-    it('aborts the login at the Verifier with the state when the timeout elapses', fakeAsync(() => {
+    it('when the code expires it stays on the page: no abort and no return to the application', fakeAsync(() => {
       mockLocation();
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       fixture.detectChanges();
 
       tick(119_999);
-      expect(abortMock()).not.toHaveBeenCalled();
+      expect(component.walletCodeExpired()).toBe(false);
 
       tick(1);
-      expect(abortMock()).toHaveBeenCalledWith('s123');
-
-      tick(3000);
-      component.ngOnDestroy();
-    }));
-
-    it('redirects to the client application returned by the Verifier 3 seconds after timeout', fakeAsync(() => {
-      mockLocation();
-      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      abortMock().mockReturnValue(of(RP_ERROR_REDIRECT));
       fixture.detectChanges();
-
-      tick(120_000 + 2999);
-      expect(window.location.href).toBe('');
-
-      tick(1);
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
-
-      component.ngOnDestroy();
-    }));
-
-    it('waits for a slow Verifier response before redirecting', fakeAsync(() => {
-      mockLocation();
-      const response$ = new Subject<string | null>();
-      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      abortMock().mockReturnValue(response$);
-      fixture.detectChanges();
-
-      tick(120_000 + 5000);
-      expect(window.location.href).toBe('');
-
-      response$.next(RP_ERROR_REDIRECT);
-      response$.complete();
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
-
-      component.ngOnDestroy();
-    }));
-
-    it('never falls back to the Issuer: stays on the expired screen when the origin is unknown', fakeAsync(() => {
-      mockLocation();
-      const envConfig: CustomDomainEnv = {
-        issuer: 'https://dome.stg.eudistack.net/issuer',
-        verifier: 'https://dome.stg.eudistack.net/verifier',
-        wallet: 'https://wallet.dome.eu',
-      };
-      createComponent({ authRequest: 'openid4vp://request', state: 's123' }, { isCanonical: false, resolvedEnv: envConfig });
-      abortMock().mockReturnValue(of(null));
-      fixture.detectChanges();
-
-      tick(120_000 + 10_000);
-      fixture.detectChanges();
-
-      expect(window.location.href).toBe('');
-      expect(component.timedOut).toBe(true);
-      expect(component.returnUnavailable()).toBe(true);
-      expect(fixture.nativeElement.querySelector('.timeout-card').textContent).toContain('login.timeoutReturnToApp');
-
-      component.ngOnDestroy();
-    }));
-
-    it('cancels the pending redirect when the component is destroyed', fakeAsync(() => {
-      mockLocation();
-      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      abortMock().mockReturnValue(of(RP_ERROR_REDIRECT));
-      fixture.detectChanges();
-
-      tick(120_000 + 1000);
-      component.ngOnDestroy();
-      tick(2000);
-
-      expect(window.location.href).toBe('');
-    }));
-
-    it('should not redirect before timeout elapses', fakeAsync(() => {
-      Object.defineProperty(window, 'location', {
-        value: { href: '' },
-        writable: true,
-        configurable: true
-      });
-
-      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      fixture.detectChanges();
-
-      tick(119_999);
-
+      expect(component.walletCodeExpired()).toBe(true);
+      expect(component.waitingForVerification).toBe(false);
       expect(component.timedOut).toBe(false);
+      expect(TestBed.inject(LoginSessionService).abort).not.toHaveBeenCalled();
       expect(window.location.href).toBe('');
+      expect(fixture.nativeElement.textContent).toContain('login.walletCodeExpired');
 
+      tick(10_000);
+      expect(window.location.href).toBe('');
       component.ngOnDestroy();
     }));
 
-    // --- Wallet completing the login right at the timeout ---
-
-    const RP_SUCCESS_REDIRECT = 'https://marketplace.dome.example/callback?code=abc&state=s123';
-
-    function mockSse(): { events$: Subject<string>; isOpen: () => boolean } {
-      const events$ = new Subject<string>();
-      let open = false;
-      (TestBed.inject(SseService).connect as jest.Mock).mockReturnValue(
-        new Observable<string>(subscriber => {
-          open = true;
-          const sub = events$.subscribe(subscriber);
-          return () => { open = false; sub.unsubscribe(); };
-        })
-      );
-      return { events$, isOpen: () => open };
-    }
-
-    it('keeps the SSE open while aborting and closes it once the Verifier returns the error redirect', fakeAsync(() => {
-      mockLocation();
+    it('«Generar un código nuevo» asks the Verifier for a new wallet code for the same login', fakeAsync(() => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      const sse = mockSse();
-      abortMock().mockReturnValue(of(RP_ERROR_REDIRECT));
       fixture.detectChanges();
-
       tick(120_000);
-      expect(sse.isOpen()).toBe(true);
+      startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://new', expires_in: 120 }));
 
+      component.regenerateWalletCode();
+      fixture.detectChanges();
+
+      expect(startWalletMock()).toHaveBeenCalledWith('s123');
+      expect(component.walletCodeExpired()).toBe(false);
+      expect(component.step()).toBe('wallet');
+      component.ngOnDestroy();
+    }));
+
+    it('a login already gone (404 on the new code) goes to the expired screen as before', fakeAsync(() => {
+      mockLocation();
+      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
+      fixture.detectChanges();
+      tick(120_000);
+      startWalletMock().mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+
+      component.regenerateWalletCode();
       tick(3000);
-      expect(sse.isOpen()).toBe(false);
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
 
-      component.ngOnDestroy();
-    }));
-
-    it('lets a login completed while the abort is in flight win over the error redirect', fakeAsync(() => {
-      mockLocation();
-      const abortResponse$ = new Subject<string | null>();
-      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      const sse = mockSse();
-      abortMock().mockReturnValue(abortResponse$);
-      fixture.detectChanges();
-
-      tick(120_000 + 1000);
-      sse.events$.next(RP_SUCCESS_REDIRECT);
-      fixture.detectChanges();
-
-      expect(component.timedOut).toBe(false);
-      expect(component.showSuccess).toBe(true);
-
-      abortResponse$.next(RP_ERROR_REDIRECT);
-      abortResponse$.complete();
-      tick(5000);
-
-      expect(window.location.href).toBe(RP_SUCCESS_REDIRECT);
-
-      component.ngOnDestroy();
-    }));
-
-    it('keeps listening when the abort finds no pending login, so a login completing late still redirects', fakeAsync(() => {
-      mockLocation();
-      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      const sse = mockSse();
-      abortMock().mockReturnValue(of(null));
-      fixture.detectChanges();
-
-      tick(120_000 + 3000 + 15_000);
-      expect(sse.isOpen()).toBe(true);
+      expect(component.step()).toBe('expired');
       expect(component.timedOut).toBe(true);
-
-      sse.events$.next(RP_SUCCESS_REDIRECT);
-      tick(800);
-
-      expect(window.location.href).toBe(RP_SUCCESS_REDIRECT);
-
-      component.ngOnDestroy();
-    }));
-
-    it('stays on the expired screen, without an error, when the Verifier closes the SSE after the timeout', fakeAsync(() => {
-      mockLocation();
-      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      const sse = mockSse();
-      abortMock().mockReturnValue(of(null));
-      fixture.detectChanges();
-
-      tick(120_000 + 5000);
-      sse.events$.error(new Error('SSE connection failed'));
-      fixture.detectChanges();
-
-      expect(component.errorMessage).toBe('');
-      expect(component.timedOut).toBe(true);
-      expect(fixture.nativeElement.querySelector('.timeout-card')).toBeTruthy();
-
       component.ngOnDestroy();
     }));
   });
-
-  // --- SSE errors ---
 
   describe('SSE errors', () => {
     it('should show the revoked-credential message on CREDENTIAL_REVOKED', () => {

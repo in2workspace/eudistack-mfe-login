@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed (hotfix/cgcom-ux-improvements, pending client approval)
+
+- **Wallet code expiry (UX review CGCOM, point 2)**: when the wallet QR expires the login is no longer aborted and the user is not sent back to the application after 3 seconds. The page shows "El código ha caducado." with "Generar un código nuevo" (a new wallet code for the same login) and "Cambiar de método". A login that is already gone answers the new code with 404 and goes to the expired screen as before. Texts in es, ca and en (`login.walletCodeExpired`, `login.newWalletCode`).
+
 ## [3.4.2] - 2026-12-01
 
 ### Added

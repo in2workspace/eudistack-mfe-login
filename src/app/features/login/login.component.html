@@ -65,7 +65,17 @@
       </app-certificate-error>
 
       <!-- QR card -->
-      <ng-container *ngIf="step() === 'wallet' && !timedOut && !errorMessage && !showSuccess">
+      <div class="card timeout-card" *ngIf="step() === 'wallet' && walletCodeExpired() && !timedOut && !showSuccess" role="alert">
+        <p>{{ 'login.walletCodeExpired' | translate }}</p>
+        <div class="step-actions">
+          <button type="button" class="wallet-cta" (click)="regenerateWalletCode()">{{ 'login.newWalletCode' | translate }}</button>
+          <button type="button" class="change-method" *ngIf="hasOtherMethods()" (click)="changeMethod()">
+            <span>{{ 'login.changeMethod' | translate }}</span>
+          </button>
+        </div>
+      </div>
+
+      <ng-container *ngIf="step() === 'wallet' && !walletCodeExpired() && !timedOut && !errorMessage && !showSuccess">
 
         <button type="button" class="change-method" *ngIf="hasOtherMethods()" (click)="changeMethod()">
           <ion-icon name="chevron-back-outline" aria-hidden="true"></ion-icon>

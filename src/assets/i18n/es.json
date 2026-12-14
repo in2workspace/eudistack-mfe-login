@@ -59,5 +59,7 @@
   "error.clientUrl": "URL del cliente",
   "error.copy": "Copiar detalles",
   "error.copied": "¡Copiado!",
-  "error.back": "Volver"
+  "error.back": "Volver",
+  "login.walletCodeExpired": "El código ha caducado.",
+  "login.newWalletCode": "Generar un código nuevo"
 }
