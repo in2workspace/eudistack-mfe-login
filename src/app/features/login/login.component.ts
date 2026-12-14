@@ -35,11 +35,6 @@ const RESIZE_DEBOUNCE_MS = 120;
 
 export type LoginStep = 'loading' | 'methods' | 'wallet' | 'certificate' | 'validating' | 'expired' | 'error';
 
-const LEVEL_NOTICES: Record<string, string> = {
-  'http://eidas.europa.eu/LoA/high': 'login.methods.levelNotice.high',
-  'http://eidas.europa.eu/LoA/substantial': 'login.methods.levelNotice.substantial',
-};
-
 const VALIDATION_ERROR_MESSAGES: Record<string, string> = {
   [SSE_VALIDATION_CODE.CREDENTIAL_REVOKED]: 'login.errorCredentialRevoked',
   [SSE_VALIDATION_CODE.LEVEL_NOT_MET]: 'login.errorLevelNotMet',
@@ -85,7 +80,6 @@ export class LoginComponent implements OnInit, OnDestroy {
   readonly methods = signal<LoginMethod[]>([]);
   readonly essentialLevel = signal<string | null>(null);
   readonly hasOtherMethods = computed(() => this.methods().length > 1);
-  readonly levelNoticeKey = computed(() => LEVEL_NOTICES[this.essentialLevel() ?? ''] ?? null);
   readonly certificateErrorReason = signal<CertificateLoginReason | null>(null);
   readonly returnUnavailable = signal(false);
 

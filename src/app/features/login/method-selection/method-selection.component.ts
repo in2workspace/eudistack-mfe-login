@@ -18,7 +18,6 @@ const METHOD_ICONS: Record<LoginMethod, string> = {
 })
 export class MethodSelectionComponent {
   readonly methods = input.required<LoginMethod[]>();
-  readonly levelNoticeKey = input<string | null>(null);
   readonly methodChosen = output<LoginMethod>();
   readonly backToApplication = output<void>();
   readonly methodIcons = METHOD_ICONS;

@@ -33,10 +33,9 @@ describe('Accessibility of the login steps', () => {
     return fixture;
   }
 
-  it('method selection, with both methods and the level notice', async () => {
+  it('method selection, with both methods', async () => {
     const fixture = await render(MethodSelectionComponent, {
       methods: ['x509', 'wallet'],
-      levelNoticeKey: 'login.methods.levelNotice.high',
     });
 
     expect(await axe(fixture.nativeElement, COMPONENT_RULES)).toHaveNoViolations();

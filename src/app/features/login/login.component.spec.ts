@@ -315,23 +315,11 @@ describe('LoginComponent', () => {
       expect(TestBed.inject(SseService).connect).not.toHaveBeenCalled();
     });
 
-    it('shows the level notice when the application requires a level as essential', () => {
+    it('does not show a security level notice, even when the application requires a level', () => {
       showSelection(HIGH);
 
-      const notice = fixture.debugElement.query(By.css('.level-notice'));
-      expect(notice.nativeElement.textContent).toContain('login.methods.levelNotice.high');
-    });
-
-    it('hides the level notice when the application requires no level', () => {
-      showSelection();
-
       expect(fixture.debugElement.query(By.css('.level-notice'))).toBeNull();
-    });
-
-    it('hides the level notice for a level that is not an eIDAS level', () => {
-      showSelection('urn:example:loa:4');
-
-      expect(fixture.debugElement.query(By.css('.level-notice'))).toBeNull();
+      expect(fixture.nativeElement.textContent).not.toContain('levelNotice');
     });
 
     it('creates the wallet request and shows the QR with its countdown when the wallet is chosen', () => {

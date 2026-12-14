@@ -39,7 +39,6 @@
         <h1 class="signin-title">{{ 'login.methods.title' | translate }}</h1>
         <app-method-selection
           [methods]="methods()"
-          [levelNoticeKey]="levelNoticeKey()"
           (methodChosen)="chooseMethod($event)"
           (backToApplication)="backToApplication()">
         </app-method-selection>
