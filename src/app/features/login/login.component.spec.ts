@@ -595,6 +595,7 @@ describe('LoginComponent', () => {
       'certificate_missing',
       'certificate_not_qualified',
       'certificate_not_natural_person',
+      'certificate_representative',
       'certificate_expired',
       'certificate_revoked',
       'trust_validation_unavailable',

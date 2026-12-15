@@ -27,16 +27,29 @@ describe('CertificateErrorComponent', () => {
   }
 
   it.each([
-    ['es', 'Es un sello o un certificado de entidad, no de una persona. Necesitas tu certificado personal. '
+    ['es', 'Este certificado es de una entidad o es un sello, no de una persona. Usa tu certificado personal. '
       + 'Para elegir otro, cierra el navegador y vuelve a empezar.'],
-    ['en', 'This is a seal or an entity certificate, not a person\'s. You need your personal certificate. '
+    ['en', 'This certificate belongs to an entity or is a seal, not a person. Use your personal certificate. '
       + 'To choose another one, close the browser and start again.'],
-    ['ca', 'És un segell o un certificat d\'entitat, no d\'una persona. Necessites el teu certificat personal. '
-      + 'Per triar-ne un altre, tanca el navegador i torna a començar.'],
+    ['ca', 'Aquest certificat és d\'una entitat o és un segell, no d\'una persona. Fes servir el teu certificat '
+      + 'personal. Per triar-ne un altre, tanca el navegador i torna a començar.'],
   ])('shows certificate_not_natural_person in %s as a seal or entity certificate', async (language, expected) => {
     const text = await reasonText(language, 'certificate_not_natural_person');
 
     expect(text).toBe(expected);
     expect(text).not.toMatch(/representa/i);
+  });
+
+  it.each([
+    ['es', 'Este certificado es de representante. Sirve para actuar en nombre de una entidad, no para entrar aquí. '
+      + 'Usa tu certificado personal, sin representación. Para elegir otro, cierra el navegador y vuelve a empezar.'],
+    ['en', 'This is a representative certificate. It is for acting on behalf of an entity, not for signing in here. '
+      + 'Use your personal certificate, without representation. To choose another one, close the browser and start '
+      + 'again.'],
+    ['ca', 'Aquest certificat és de representant. Serveix per actuar en nom d\'una entitat, no per entrar aquí. '
+      + 'Fes servir el teu certificat personal, sense representació. Per triar-ne un altre, tanca el navegador i '
+      + 'torna a començar.'],
+  ])('shows certificate_representative in %s', async (language, expected) => {
+    expect(await reasonText(language, 'certificate_representative')).toBe(expected);
   });
 });
