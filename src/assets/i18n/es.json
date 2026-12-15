@@ -59,5 +59,15 @@
   "error.copied": "¡Copiado!",
   "error.back": "Volver",
   "login.walletCodeExpired": "El código QR ha caducado.",
-  "login.newWalletCode": "Crear un código QR nuevo"
+  "login.newWalletCode": "Crear un código QR nuevo",
+  "login.place.title": "¿Dónde tienes tu cartera?",
+  "login.place.computer.title": "En este ordenador",
+  "login.place.computer.desc": "La abrirás aquí.",
+  "login.place.computer.last": "La usaste aquí la última vez",
+  "login.place.phone.title": "En mi móvil",
+  "login.place.phone.desc": "Escanearás un código QR.",
+  "login.place.phone.last": "La usaste la última vez",
+  "login.place.change": "Cambiar dónde está la cartera",
+  "login.errorSameDeviceBrowser": "No hemos podido abrir tu cartera desde este navegador. Vuelve a la aplicación y empieza otra vez.",
+  "login.errorWalletNotOffered": "Este inicio de sesión no admite la cartera digital. Vuelve a la aplicación y empieza otra vez."
 }

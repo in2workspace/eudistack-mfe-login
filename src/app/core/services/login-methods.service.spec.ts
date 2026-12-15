@@ -64,4 +64,19 @@ describe('LoginMethodsService', () => {
       expect(status).toBe(409);
     });
   });
+
+  describe('startSameDeviceWallet', () => {
+    it('should POST the same-device endpoint with the state and the login cookie', () => {
+      let result: WalletRequest | undefined;
+      service.startSameDeviceWallet('s 1').subscribe(r => result = r);
+
+      const req = httpMock.expectOne(r => r.url === 'http://localhost:8082/api/login/wallet/same-device');
+      expect(req.request.method).toBe('POST');
+      expect(req.request.params.get('state')).toBe('s 1');
+      expect(req.request.withCredentials).toBe(true);
+      req.flush({ authRequest: 'openid4vp://?request_uri=x', expires_in: 95 });
+
+      expect(result).toEqual({ authRequest: 'openid4vp://?request_uri=x', expires_in: 95 });
+    });
+  });
 });

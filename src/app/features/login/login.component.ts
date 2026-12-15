@@ -16,12 +16,19 @@ import { MethodSelectionComponent } from './method-selection/method-selection.co
 import { CertificateStepComponent } from './certificate-step/certificate-step.component';
 import { CertificateValidatingComponent } from './certificate-validating/certificate-validating.component';
 import { CertificateErrorComponent } from './certificate-error/certificate-error.component';
+import { WalletPlace, WalletPlaceComponent } from './wallet-place/wallet-place.component';
 import { ThemeService } from '../../core/services/theme.service';
 import { TenantService } from '../../core/services/tenant.service';
 import { Theme } from '../../core/models/theme.model';
 
-const LOGIN_TIMEOUT_MS = 120_000;
+/** The Verifier keeps a login for 300 s. `expires_in` of the Verifier wins when it is present. */
+const LOGIN_TIMEOUT_MS = 300_000;
 const LOGIN_TIMEOUT_SECONDS = LOGIN_TIMEOUT_MS / 1000;
+/** The remaining time shows only in the last seconds of the login. */
+export const COUNTDOWN_VISIBLE_SECONDS = 60;
+/** Same limit as the mobile layout of login.component.scss. */
+const MOBILE_MAX_WIDTH_PX = 768;
+export const WALLET_PLACE_STORAGE_KEY = 'eudistack.login.walletPlace';
 const TIMEOUT_REDIRECT_DELAY_MS = 3000;
 
 const CONTENT_MIN_WIDTH_PX = 760;
@@ -33,12 +40,35 @@ const QR_MAX_SIZE_PX = 300;
 const QR_FRAME_ALLOWANCE_PX = 36;
 const RESIZE_DEBOUNCE_MS = 120;
 
-export type LoginStep = 'loading' | 'methods' | 'wallet' | 'certificate' | 'validating' | 'expired' | 'error';
+export type LoginStep = 'loading' | 'methods' | 'walletPlace' | 'wallet' | 'certificate' | 'validating' | 'expired' | 'error';
 
 const VALIDATION_ERROR_MESSAGES: Record<string, string> = {
   [SSE_VALIDATION_CODE.CREDENTIAL_REVOKED]: 'login.errorCredentialRevoked',
   [SSE_VALIDATION_CODE.LEVEL_NOT_MET]: 'login.errorLevelNotMet',
 };
+
+const SAME_DEVICE_ERROR_MESSAGES: Record<number, string> = {
+  [HttpStatusCode.Forbidden]: 'login.errorSameDeviceBrowser',
+  [HttpStatusCode.Conflict]: 'login.errorWalletNotOffered',
+};
+
+/** Last place chosen in this browser. It holds no personal data. Storage can be blocked: then there is none. */
+function readStoredWalletPlace(): WalletPlace | null {
+  try {
+    const value = window.localStorage.getItem(WALLET_PLACE_STORAGE_KEY);
+    return value === 'computer' || value === 'phone' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeWalletPlace(place: WalletPlace): void {
+  try {
+    window.localStorage.setItem(WALLET_PLACE_STORAGE_KEY, place);
+  } catch {
+    // Storage blocked or full: the choice is only not remembered.
+  }
+}
 
 function validationErrorMessage(err: unknown): string {
   return (err instanceof SseValidationError && VALIDATION_ERROR_MESSAGES[err.code]) || 'login.error';
@@ -54,7 +84,8 @@ function validationErrorMessage(err: unknown): string {
     MethodSelectionComponent,
     CertificateStepComponent,
     CertificateValidatingComponent,
-    CertificateErrorComponent
+    CertificateErrorComponent,
+    WalletPlaceComponent
   ],
   templateUrl: './login.component.html',
   styleUrls: ['./login.component.scss'],
@@ -75,6 +106,8 @@ export class LoginComponent implements OnInit, OnDestroy {
   showSuccess = false;
   remainingSeconds: number = LOGIN_TIMEOUT_SECONDS;
   countdownPercentage: number = 100;
+  /** Seconds the countdown shows from; the bar fills against `COUNTDOWN_VISIBLE_SECONDS`. */
+  readonly countdownVisibleSeconds = COUNTDOWN_VISIBLE_SECONDS;
 
   readonly step = signal<LoginStep>('wallet');
   readonly methods = signal<LoginMethod[]>([]);
@@ -82,6 +115,10 @@ export class LoginComponent implements OnInit, OnDestroy {
   readonly hasOtherMethods = computed(() => this.methods().length > 1);
   readonly certificateErrorReason = signal<CertificateLoginReason | null>(null);
   readonly returnUnavailable = signal(false);
+  /** Last place chosen in this browser: it goes first and carries a mark. */
+  readonly lastWalletPlace = signal<WalletPlace | null>(readStoredWalletPlace());
+  /** The same-device request is in flight (the mobile button must not fire it twice). */
+  readonly openingWallet = signal(false);
 
   private readonly viewport = toSignal(
     fromEvent(window, 'resize').pipe(
@@ -90,6 +127,8 @@ export class LoginComponent implements OnInit, OnDestroy {
     ),
     { initialValue: { width: window.innerWidth, height: window.innerHeight } }
   );
+
+  readonly isMobileLayout = computed(() => this.viewport().width <= MOBILE_MAX_WIDTH_PX);
 
   readonly contentWidth = computed(() => {
     const { width, height } = this.viewport();
@@ -112,6 +151,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   private certificateSub?: Subscription;
   private countdownInterval?: ReturnType<typeof setInterval>;
   private countdownDeadline = 0;
+  private sameDeviceSub?: Subscription;
   private aborting = false;
   private readonly onVisibilityChange = (): void => this.tickCountdown();
 
@@ -199,24 +239,66 @@ export class LoginComponent implements OnInit, OnDestroy {
       .catch(err => console.warn('Could not copy the access code to the clipboard.', err));
   }
 
+  /** True when this tenant has an https wallet address the same-device button can open. */
+  get canOpenWallet(): boolean {
+    return this.walletBase() !== null;
+  }
+
+  /**
+   * Opens the wallet on this device, in THIS tab. It asks the Verifier for a same-device
+   * request (with the login cookie), builds the wallet address with it and navigates.
+   * The Verifier answers over the redirect the wallet opens, not over SSE: nothing to wait for.
+   */
   openWallet(): void {
-    if (!this.walletRedirectUrl) return;
-    const opened = window.open(this.walletRedirectUrl, '_blank');
-    if (!opened) {
-      window.location.href = this.walletRedirectUrl;
-    }
+    if (this.openingWallet() || !this.state) return;
+    this.openingWallet.set(true);
+    this.sameDeviceSub = this.loginMethodsService.startSameDeviceWallet(this.state).subscribe({
+      next: ({ authRequest }) => {
+        const target = this.buildWalletAddress(this.walletBase(), authRequest) || authRequest;
+        window.location.assign(target);
+      },
+      error: (err: unknown) => {
+        this.openingWallet.set(false);
+        this.leaveWalletStep();
+        this.handleLoginError(err, SAME_DEVICE_ERROR_MESSAGES);
+      }
+    });
   }
 
   chooseMethod(method: LoginMethod): void {
     if (method === 'wallet') {
-      this.requestWallet();
+      if (this.isMobileLayout()) {
+        this.requestWallet();
+      } else {
+        this.lastWalletPlace.set(readStoredWalletPlace());
+        this.step.set('walletPlace');
+      }
     } else {
       this.step.set('certificate');
     }
   }
 
+  chooseWalletPlace(place: WalletPlace): void {
+    storeWalletPlace(place);
+    this.lastWalletPlace.set(place);
+    if (place === 'phone') {
+      this.requestWallet();
+    } else {
+      this.step.set('loading');
+      this.openWallet();
+    }
+  }
+
+  /** «Cambiar dónde está la cartera»: back to the question. */
+  changeWalletPlace(): void {
+    this.leaveWalletStep();
+    this.walletCodeExpired.set(false);
+    this.step.set('walletPlace');
+  }
+
   changeMethod(): void {
     this.leaveWalletStep();
+    this.walletCodeExpired.set(false);
     this.certificateSub?.unsubscribe();
     this.certificateErrorReason.set(null);
     this.returnUnavailable.set(false);
@@ -262,14 +344,14 @@ export class LoginComponent implements OnInit, OnDestroy {
    * cannot swallow the `authorization_request` parameter. The base's fragment is
    * dropped: it belongs to the wallet page, not to the callback route.
    */
-  private buildWalletAddress(base: URL | null): string {
-    if (!this.authRequest || !base) return '';
+  private buildWalletAddress(base: URL | null, authRequest: string = this.authRequest): string {
+    if (!authRequest || !base) return '';
     const url = new URL(base.href);
     url.hash = '';
     let path = url.pathname;
     while (path.endsWith('/')) path = path.slice(0, -1); // linear, unlike a /\/+$/ regex
     url.pathname = `${path}/protocol/callback`;
-    url.searchParams.set('authorization_request', this.authRequest);
+    url.searchParams.set('authorization_request', authRequest);
     return url.href;
   }
 
@@ -278,17 +360,17 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.walletRequestSub = this.loginMethodsService.startWallet(this.state).subscribe({
       next: ({ authRequest, expires_in }) => {
         this.authRequest = authRequest;
-        this.enterWalletStep(expires_in * 1000);
+        this.enterWalletStep(expires_in > 0 ? expires_in * 1000 : LOGIN_TIMEOUT_MS);
       },
       error: (err: unknown) => this.handleLoginError(err)
     });
   }
 
-  private handleLoginError(err: unknown): void {
+  private handleLoginError(err: unknown, messages: Record<number, string> = {}): void {
     if (err instanceof HttpErrorResponse && err.status === HttpStatusCode.NotFound) {
       this.expireLogin();
     } else {
-      this.showError('login.error');
+      this.showError((err instanceof HttpErrorResponse && messages[err.status]) || 'login.error');
     }
   }
 
@@ -337,6 +419,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   }
 
   private enterWalletStep(timeoutMs: number = LOGIN_TIMEOUT_MS): void {
+    this.walletCodeExpired.set(false);
     this.step.set('wallet');
     this.waitingForVerification = true;
 
@@ -429,7 +512,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   private tickCountdown(): void {
     const remainingMs = Math.max(0, this.countdownDeadline - Date.now());
     this.remainingSeconds = Math.ceil(remainingMs / 1000);
-    this.countdownPercentage = Math.min(100, (remainingMs / LOGIN_TIMEOUT_MS) * 100);
+    this.countdownPercentage = Math.min(100, (remainingMs / (COUNTDOWN_VISIBLE_SECONDS * 1000)) * 100);
     if (remainingMs <= 0) {
       this.clearCountdown();
     }
@@ -449,6 +532,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.themeSub?.unsubscribe();
     this.methodsSub?.unsubscribe();
     this.walletRequestSub?.unsubscribe();
+    this.sameDeviceSub?.unsubscribe();
     this.certificateSub?.unsubscribe();
     this.clearCountdown();
   }

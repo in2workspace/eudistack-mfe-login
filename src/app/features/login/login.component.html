@@ -44,6 +44,19 @@
         </app-method-selection>
       </ng-container>
 
+      <ng-container *ngIf="step() === 'walletPlace'">
+        <button type="button" class="change-method" *ngIf="hasOtherMethods()" (click)="changeMethod()">
+          <ion-icon name="chevron-back-outline" aria-hidden="true"></ion-icon>
+          <span>{{ 'login.changeMethod' | translate }}</span>
+        </button>
+        <h1 class="signin-title">{{ 'login.place.title' | translate }}</h1>
+        <app-wallet-place
+          [lastPlace]="lastWalletPlace()"
+          (placeChosen)="chooseWalletPlace($event)">
+        </app-wallet-place>
+        <ng-container *ngTemplateOutlet="supportCard"></ng-container>
+      </ng-container>
+
       <app-certificate-step
         *ngIf="step() === 'certificate'"
         [canChangeMethod]="hasOtherMethods()"
@@ -79,6 +92,11 @@
         <button type="button" class="change-method" *ngIf="hasOtherMethods()" (click)="changeMethod()">
           <ion-icon name="chevron-back-outline" aria-hidden="true"></ion-icon>
           <span>{{ 'login.changeMethod' | translate }}</span>
+        </button>
+
+        <button type="button" class="change-method" *ngIf="!isMobileLayout()" (click)="changeWalletPlace()">
+          <ion-icon name="chevron-back-outline" aria-hidden="true"></ion-icon>
+          <span>{{ 'login.place.change' | translate }}</span>
         </button>
 
         <!-- Contextual title built from the tenant identity (branding.name) -->
@@ -156,7 +174,7 @@
           </div>
 
           <!-- Countdown timer -->
-          <div class="countdown-section" *ngIf="waitingForVerification"
+          <div class="countdown-section" *ngIf="waitingForVerification && remainingSeconds <= countdownVisibleSeconds"
                role="timer" [attr.aria-label]="'login.timer.remaining' | translate:{seconds: remainingSeconds}">
             <div class="countdown-bar-track">
               <div class="countdown-bar-fill" [style.width.%]="countdownPercentage"></div>
@@ -167,27 +185,16 @@
 
         <!-- Primary CTA: open the digital wallet on this device -->
         <button class="wallet-cta"
-                *ngIf="walletRedirectUrl"
+                *ngIf="isMobileLayout() && canOpenWallet"
+                [disabled]="openingWallet()"
                 [attr.aria-label]="'login.wallet.cta' | translate"
                 (click)="openWallet()">
           <span>{{ 'login.wallet.cta' | translate }}</span>
           <ion-icon name="open-outline" aria-hidden="true"></ion-icon>
         </button>
-        <p class="wallet-hint" *ngIf="walletRedirectUrl">{{ 'login.wallet.hint' | translate }}</p>
+        <p class="wallet-hint" *ngIf="isMobileLayout() && canOpenWallet">{{ 'login.wallet.hint' | translate }}</p>
 
-        <!-- Support card -->
-        <div class="support-card" *ngIf="theme.content.supportUrl">
-          <ion-icon name="mail-outline" aria-hidden="true"></ion-icon>
-          <span class="support-question">{{ 'login.support.needHelp' | translate }}</span>
-          <a class="support-link"
-             [href]="theme.content.supportUrl"
-             target="_blank"
-             rel="noopener noreferrer">
-            <!-- Wording differs by viewport; toggled via CSS to match the QR/mobile pattern -->
-            <span class="support-contact-desktop">{{ 'login.support.contact.desktop' | translate }}</span>
-            <span class="support-contact-mobile">{{ 'login.support.contact.mobile' | translate }}</span>
-          </a>
-        </div>
+        <ng-container *ngTemplateOutlet="supportCard"></ng-container>
       </ng-container>
 
       <!-- Timeout message -->
@@ -206,3 +213,19 @@
 
 <!-- Tenant embedded footer (sanitized via DOMPurify — architecture.md §6 / ADR-arch-002/003/005) -->
 <div *ngIf="footerHtml && !timedOut && !errorMessage && !showSuccess" class="embedded-footer" [innerHTML]="footerHtml"></div>
+
+<ng-template #supportCard>
+  <!-- Support card -->
+  <div class="support-card" *ngIf="theme?.content?.supportUrl">
+    <ion-icon name="mail-outline" aria-hidden="true"></ion-icon>
+    <span class="support-question">{{ 'login.support.needHelp' | translate }}</span>
+    <a class="support-link"
+       [href]="theme!.content.supportUrl"
+       target="_blank"
+       rel="noopener noreferrer">
+      <!-- Wording differs by viewport; toggled via CSS to match the QR/mobile pattern -->
+      <span class="support-contact-desktop">{{ 'login.support.contact.desktop' | translate }}</span>
+      <span class="support-contact-mobile">{{ 'login.support.contact.mobile' | translate }}</span>
+    </a>
+  </div>
+</ng-template>

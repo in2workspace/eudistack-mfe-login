@@ -104,7 +104,8 @@ describe('LoginComponent', () => {
           provide: LoginMethodsService,
           useValue: {
             getMethods: jest.fn().mockReturnValue(methods$),
-            startWallet: jest.fn().mockReturnValue(NEVER)
+            startWallet: jest.fn().mockReturnValue(NEVER),
+            startSameDeviceWallet: jest.fn().mockReturnValue(NEVER)
           }
         },
         {
@@ -121,6 +122,14 @@ describe('LoginComponent', () => {
     component = fixture.componentInstance;
   }
 
+  function withWidth(width: number): void {
+    Object.defineProperty(window, 'innerWidth', { value: width, writable: true, configurable: true });
+  }
+
+  function sameDeviceMock(): jest.Mock {
+    return TestBed.inject(LoginMethodsService).startSameDeviceWallet as jest.Mock;
+  }
+
   function startWalletMock(): jest.Mock {
     return TestBed.inject(LoginMethodsService).startWallet as jest.Mock;
   }
@@ -129,9 +138,12 @@ describe('LoginComponent', () => {
   // every test: the wallet address resolves against location.origin.
   const realLocation = Object.getOwnPropertyDescriptor(window, 'location');
 
+  const realInnerWidth = window.innerWidth;
+
   afterEach(() => {
     jest.restoreAllMocks();
     fixture?.destroy();
+    withWidth(realInnerWidth);
     if (realLocation) {
       Object.defineProperty(window, 'location', realLocation);
     }
@@ -262,7 +274,16 @@ describe('LoginComponent', () => {
       expect(fixture.debugElement.query(By.css('.error-card'))).toBeTruthy();
     });
 
-    it('asks for the wallet request straight away when the wallet is the only method', () => {
+    it('asks where the wallet is, and not for the request yet, when the wallet is the only method on a desktop layout', () => {
+      createComponent({ state: 's123' }, {}, of({ methods: ['wallet'] }));
+      fixture.detectChanges();
+
+      expect(startWalletMock()).not.toHaveBeenCalled();
+      expect(component.step()).toBe('walletPlace');
+    });
+
+    it('asks for the wallet request straight away when the wallet is the only method on a mobile layout', () => {
+      withWidth(500);
       createComponent({ state: 's123' }, {}, of({ methods: ['wallet'] }));
       startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://request', expires_in: 120 }));
       fixture.detectChanges();
@@ -327,6 +348,8 @@ describe('LoginComponent', () => {
       startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://chosen', expires_in: 120 }));
 
       component.chooseMethod('wallet');
+
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
 
       expect(startWalletMock()).toHaveBeenCalledWith('s123');
@@ -343,6 +366,8 @@ describe('LoginComponent', () => {
       startWalletMock().mockReturnValue(NEVER);
 
       component.chooseMethod('wallet');
+
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
 
       expect(component.step()).toBe('loading');
@@ -354,6 +379,8 @@ describe('LoginComponent', () => {
       startWalletMock().mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
 
       component.chooseMethod('wallet');
+
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
 
       expect(component.step()).toBe('error');
@@ -367,6 +394,8 @@ describe('LoginComponent', () => {
       startWalletMock().mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
 
       component.chooseMethod('wallet');
+
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
 
       expect(fixture.debugElement.query(By.css('.timeout-card'))).toBeTruthy();
@@ -386,6 +415,8 @@ describe('LoginComponent', () => {
       startWalletMock().mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
 
       component.chooseMethod('wallet');
+
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
 
       // Already before the pause that precedes a redirect: there is nowhere to "try again".
@@ -412,6 +443,7 @@ describe('LoginComponent', () => {
       (TestBed.inject(SseService).connect as jest.Mock).mockReturnValue(events$.asObservable());
       startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://chosen', expires_in: 120 }));
       component.chooseMethod('wallet');
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
 
       fixture.debugElement.query(By.css('.change-method')).nativeElement.click();
@@ -429,10 +461,12 @@ describe('LoginComponent', () => {
       startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://chosen', expires_in: 60 }));
 
       component.chooseMethod('wallet');
+
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
 
       expect(component.remainingSeconds).toBe(60);
-      expect(component.countdownPercentage).toBe(50);
+      expect(component.countdownPercentage).toBe(100);
       component.ngOnDestroy();
     }));
 
@@ -441,6 +475,7 @@ describe('LoginComponent', () => {
       showSelection();
       startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://chosen', expires_in: 60 }));
       component.chooseMethod('wallet');
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
 
       tick(59_999);
@@ -457,12 +492,15 @@ describe('LoginComponent', () => {
       showSelection();
       startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://chosen', expires_in: 120 }));
       component.chooseMethod('wallet');
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
       tick(60_000);
       component.changeMethod();
       startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://chosen', expires_in: 60 }));
 
       component.chooseMethod('wallet');
+
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
 
       expect(component.remainingSeconds).toBe(60);
@@ -473,7 +511,8 @@ describe('LoginComponent', () => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       fixture.detectChanges();
 
-      expect(fixture.debugElement.query(By.css('.change-method'))).toBeNull();
+      const links = fixture.debugElement.queryAll(By.css('.change-method')).map(l => l.nativeElement.textContent);
+      expect(links.some((text: string) => text.includes('login.changeMethod'))).toBe(false);
     });
 
     it('returns to the application with the error redirect from the Verifier', () => {
@@ -931,6 +970,8 @@ describe('LoginComponent', () => {
       startWalletMock().mockReturnValue(of({ authRequest: AUTH_REQUEST, expires_in: 120 }));
 
       component.chooseMethod('wallet');
+
+      component.chooseWalletPlace('phone');
       fixture.detectChanges();
 
       expect(qrdata()).toBe(
@@ -1059,47 +1100,283 @@ describe('LoginComponent', () => {
 
   // --- openWallet ---
 
-  describe('openWallet', () => {
-    it('should open wallet in new tab when walletRedirectUrl is available', () => {
-      createComponent(
-        { authRequest: 'https://verifier.example.com/oid4vp/auth?nonce=abc' },
-        { isCanonical: true }
-      );
-      fixture.detectChanges();
+  describe('openWallet (same-device)', () => {
+    const REQUEST = 'openid4vp://?client_id=x&request_uri=https://v.example.com/oid4vp/r/1';
+    let assign: jest.Mock;
 
-      const mockWindow = {} as Window;
-      jest.spyOn(window, 'open').mockReturnValue(mockWindow);
-
-      component.openWallet();
-
-      const expectedUrl = `${window.location.origin}/wallet/protocol/callback?authorization_request=` +
-        encodeURIComponent('https://verifier.example.com/oid4vp/auth?nonce=abc');
-      expect(window.open).toHaveBeenCalledWith(expectedUrl, '_blank');
+    beforeEach(() => {
+      assign = jest.fn();
+      Object.defineProperty(window, 'location', {
+        value: { origin: 'http://localhost', href: 'http://localhost/', assign },
+        writable: true,
+        configurable: true
+      });
     });
 
-    it('should not throw when popup is blocked (fallback to redirect)', () => {
-      createComponent(
-        { authRequest: 'https://verifier.example.com/oid4vp/auth?nonce=abc' },
-        { isCanonical: true }
-      );
+    it('asks the same-device endpoint and navigates THIS tab to the wallet with that request', () => {
+      createComponent({ authRequest: 'openid4vp://qr', state: 's123' }, { isCanonical: true });
+      sameDeviceMock().mockReturnValue(of({ authRequest: REQUEST, expires_in: 95 }));
       fixture.detectChanges();
-
-      jest.spyOn(window, 'open').mockReturnValue(null);
-
-      expect(() => component.openWallet()).not.toThrow();
-      expect(window.open).toHaveBeenCalled();
-    });
-
-    it('should do nothing when walletRedirectUrl is empty', () => {
-      createComponent({});
-      fixture.detectChanges();
-
       jest.spyOn(window, 'open');
 
       component.openWallet();
 
+      expect(sameDeviceMock()).toHaveBeenCalledWith('s123');
+      expect(assign).toHaveBeenCalledWith(`http://localhost/wallet/protocol/callback?authorization_request=${encodeURIComponent(REQUEST)}`);
       expect(window.open).not.toHaveBeenCalled();
     });
+
+    it('does not ask twice while the request is in flight', () => {
+      createComponent({ authRequest: 'openid4vp://qr', state: 's123' });
+      fixture.detectChanges();
+
+      component.openWallet();
+      component.openWallet();
+
+      expect(sameDeviceMock()).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing without state', () => {
+      createComponent({});
+      fixture.detectChanges();
+
+      component.openWallet();
+
+      expect(sameDeviceMock()).not.toHaveBeenCalled();
+    });
+
+    it('shows the browser message when the Verifier answers 403', () => {
+      createComponent({ authRequest: 'openid4vp://qr', state: 's123' });
+      sameDeviceMock().mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+      fixture.detectChanges();
+
+      component.openWallet();
+      fixture.detectChanges();
+
+      expect(component.step()).toBe('error');
+      expect(component.errorMessage).toBe('login.errorSameDeviceBrowser');
+      expect(assign).not.toHaveBeenCalled();
+      expect(component.openingWallet()).toBe(false);
+    });
+
+    it('shows the message of a wallet that is not offered when the Verifier answers 409', () => {
+      createComponent({ authRequest: 'openid4vp://qr', state: 's123' });
+      sameDeviceMock().mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+      fixture.detectChanges();
+
+      component.openWallet();
+
+      expect(component.errorMessage).toBe('login.errorWalletNotOffered');
+    });
+
+    it('goes to the expired screen when the Verifier answers 404', () => {
+      createComponent({ authRequest: 'openid4vp://qr', state: 's123' });
+      sameDeviceMock().mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+      fixture.detectChanges();
+
+      component.openWallet();
+
+      expect(component.step()).toBe('expired');
+    });
+
+    it('shows the generic error for any other failure', () => {
+      createComponent({ authRequest: 'openid4vp://qr', state: 's123' });
+      sameDeviceMock().mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+      fixture.detectChanges();
+
+      component.openWallet();
+
+      expect(component.errorMessage).toBe('login.error');
+    });
+  });
+
+  describe('where the wallet is (desktop choice)', () => {
+    const REQUEST = 'openid4vp://?client_id=x&request_uri=https://v.example.com/oid4vp/r/1';
+
+    function showChoice() {
+      createComponent({ state: 's123' }, {}, of({ methods: ['x509', 'wallet'] }));
+      fixture.detectChanges();
+      component.chooseMethod('wallet');
+      fixture.detectChanges();
+    }
+
+    function cardTitles(): string[] {
+      return fixture.debugElement.queryAll(By.css('app-wallet-place .method-option .method-title'))
+        .map(el => el.nativeElement.textContent.trim());
+    }
+
+    beforeEach(() => {
+      window.localStorage.clear();
+      Object.defineProperty(window, 'location', {
+        value: { origin: 'http://localhost', href: 'http://localhost/', assign: jest.fn() },
+        writable: true,
+        configurable: true
+      });
+    });
+
+    afterEach(() => window.localStorage.clear());
+
+    it('shows two equal cards and does not create any request yet', () => {
+      showChoice();
+
+      expect(component.step()).toBe('walletPlace');
+      const cards = fixture.debugElement.queryAll(By.css('app-wallet-place button.method-option'));
+      expect(cards.length).toBe(2);
+      expect(cardTitles()).toEqual(['login.place.computer.title', 'login.place.phone.title']);
+      expect(fixture.nativeElement.textContent).not.toContain('login.place.computer.last');
+      expect(startWalletMock()).not.toHaveBeenCalled();
+      expect(sameDeviceMock()).not.toHaveBeenCalled();
+      expect(fixture.debugElement.query(By.css('qrcode'))).toBeNull();
+    });
+
+    it('puts the last place first with its mark, and still asks', () => {
+      window.localStorage.setItem('eudistack.login.walletPlace', 'phone');
+      showChoice();
+
+      expect(cardTitles()).toEqual(['login.place.phone.title', 'login.place.computer.title']);
+      const text = fixture.nativeElement.textContent;
+      expect(text).toContain('login.place.phone.last');
+      expect(text).not.toContain('login.place.computer.last');
+      expect(component.step()).toBe('walletPlace');
+    });
+
+    it('ignores a stored value it does not know', () => {
+      window.localStorage.setItem('eudistack.login.walletPlace', 'tablet');
+      showChoice();
+
+      expect(cardTitles()).toEqual(['login.place.computer.title', 'login.place.phone.title']);
+    });
+
+    it('still works when the storage is blocked', () => {
+      jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+      jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+      showChoice();
+
+      expect(() => component.chooseWalletPlace('phone')).not.toThrow();
+      expect(startWalletMock()).toHaveBeenCalledWith('s123');
+    });
+
+    it('"On this computer" saves the choice, asks for a same-device request and navigates this tab', () => {
+      showChoice();
+      sameDeviceMock().mockReturnValue(of({ authRequest: REQUEST, expires_in: 95 }));
+
+      fixture.debugElement.queryAll(By.css('app-wallet-place button.method-option'))[0].nativeElement.click();
+
+      expect(window.localStorage.getItem('eudistack.login.walletPlace')).toBe('computer');
+      expect(sameDeviceMock()).toHaveBeenCalledWith('s123');
+      expect(window.location.assign).toHaveBeenCalledWith(expect.stringContaining('/wallet/protocol/callback?authorization_request='));
+      expect(startWalletMock()).not.toHaveBeenCalled();
+      expect(TestBed.inject(SseService).connect).not.toHaveBeenCalled();
+    });
+
+    it('"On my phone" saves the choice, shows the QR and keeps the SSE', () => {
+      showChoice();
+      startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://qr', expires_in: 200 }));
+
+      fixture.debugElement.queryAll(By.css('app-wallet-place button.method-option'))[1].nativeElement.click();
+      fixture.detectChanges();
+
+      expect(window.localStorage.getItem('eudistack.login.walletPlace')).toBe('phone');
+      expect(startWalletMock()).toHaveBeenCalledWith('s123');
+      expect(TestBed.inject(SseService).connect).toHaveBeenCalledWith('s123');
+      expect(sameDeviceMock()).not.toHaveBeenCalled();
+      expect(component.step()).toBe('wallet');
+      expect(fixture.debugElement.query(By.css('qrcode'))).toBeTruthy();
+      component.ngOnDestroy();
+    });
+
+    it('«Change where the wallet is» goes back to the choice and stops the QR wait', () => {
+      showChoice();
+      startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://qr', expires_in: 200 }));
+      component.chooseWalletPlace('phone');
+      fixture.detectChanges();
+
+      const link = fixture.debugElement.queryAll(By.css('.change-method'))
+        .find(l => l.nativeElement.textContent.includes('login.place.change'));
+      link!.nativeElement.click();
+      fixture.detectChanges();
+
+      expect(component.step()).toBe('walletPlace');
+      expect(component.waitingForVerification).toBe(false);
+      expect(fixture.debugElement.query(By.css('qrcode'))).toBeNull();
+    });
+
+    it('shows the help link of the tenant on the choice', () => {
+      createComponent({ state: 's123' }, {}, of({ methods: ['x509', 'wallet'] }));
+      theme$.next({ ...baseTheme, content: { ...baseTheme.content, supportUrl: 'https://help.example.com' } });
+      fixture.detectChanges();
+      component.chooseMethod('wallet');
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.support-card a')?.getAttribute('href')).toBe('https://help.example.com');
+    });
+
+    it('on a mobile layout there is no question: the QR request is made and the button uses the same-device flow', () => {
+      withWidth(500);
+      createComponent({ state: 's123' }, {}, of({ methods: ['x509', 'wallet'] }));
+      startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://qr', expires_in: 200 }));
+      sameDeviceMock().mockReturnValue(of({ authRequest: REQUEST, expires_in: 95 }));
+      fixture.detectChanges();
+
+      component.chooseMethod('wallet');
+      fixture.detectChanges();
+
+      expect(component.step()).toBe('wallet');
+      expect(fixture.debugElement.query(By.css('app-wallet-place'))).toBeNull();
+
+      fixture.nativeElement.querySelector('.wallet-cta').click();
+      expect(sameDeviceMock()).toHaveBeenCalledWith('s123');
+      expect(window.location.assign).toHaveBeenCalled();
+      component.ngOnDestroy();
+    });
+
+    it('shows the error of the same-device request with the existing error card', () => {
+      showChoice();
+      sameDeviceMock().mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+
+      component.chooseWalletPlace('computer');
+      fixture.detectChanges();
+
+      expect(fixture.debugElement.query(By.css('.error-card'))).toBeTruthy();
+      expect(component.errorMessage).toBe('login.errorSameDeviceBrowser');
+    });
+  });
+
+  describe('countdown visibility', () => {
+    it('shows the remaining time only in the last 60 seconds', fakeAsync(() => {
+      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.countdown-section')).toBeNull();
+
+      tick(239_000);
+      fixture.detectChanges();
+      expect(component.remainingSeconds).toBe(61);
+      expect(fixture.nativeElement.querySelector('.countdown-section')).toBeNull();
+
+      tick(1000);
+      fixture.detectChanges();
+      expect(component.remainingSeconds).toBe(60);
+      expect(fixture.nativeElement.querySelector('.countdown-section')).toBeTruthy();
+      expect(component.countdownPercentage).toBe(100);
+
+      tick(30_000);
+      fixture.detectChanges();
+      expect(component.countdownPercentage).toBeCloseTo(50, 1);
+      component.ngOnDestroy();
+    }));
+
+    it('uses expires_in of the Verifier as the total time', fakeAsync(() => {
+      createComponent({ state: 's123' }, {}, of({ methods: ['x509', 'wallet'] }));
+      startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://qr', expires_in: 95 }));
+      fixture.detectChanges();
+      component.chooseMethod('wallet');
+      component.chooseWalletPlace('phone');
+      fixture.detectChanges();
+
+      expect(component.remainingSeconds).toBe(95);
+      expect(fixture.nativeElement.querySelector('.countdown-section')).toBeNull();
+      component.ngOnDestroy();
+    }));
   });
 
   // --- Template rendering ---
@@ -1243,6 +1520,7 @@ describe('LoginComponent', () => {
     });
 
     it('should show the wallet CTA when walletUrl is configured', () => {
+      withWidth(500);
       createComponent({ authRequest: 'https://verifier.example.com/oid4vp/auth?nonce=abc' });
       theme$.next({ ...baseTheme, content: { ...baseTheme.content, walletUrl: 'https://wallet.example.com' } });
       fixture.detectChanges();
@@ -1251,7 +1529,15 @@ describe('LoginComponent', () => {
       expect(cta).toBeTruthy();
     });
 
+    it('should hide the wallet CTA on a desktop layout: the QR view is cross-device only', () => {
+      createComponent({ authRequest: 'https://verifier.example.com/oid4vp/auth?nonce=abc' });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.wallet-cta')).toBeNull();
+    });
+
     it('should hide the wallet CTA when the wallet URL cannot be resolved (non-canonical, no resolvedEnv)', () => {
+      withWidth(500);
       createComponent(
         { authRequest: 'https://verifier.example.com/oid4vp/auth?nonce=abc' },
         { isCanonical: false, resolvedEnv: null }
@@ -1280,11 +1566,11 @@ describe('LoginComponent', () => {
   // --- Countdown ---
 
   describe('countdown', () => {
-    it('should initialize remainingSeconds to 120', () => {
+    it('should initialize remainingSeconds to 300', () => {
       createComponent({});
       fixture.detectChanges();
 
-      expect(component.remainingSeconds).toBe(120);
+      expect(component.remainingSeconds).toBe(300);
     });
 
     it('should initialize countdownPercentage to 100', () => {
@@ -1299,23 +1585,23 @@ describe('LoginComponent', () => {
       fixture.detectChanges();
 
       tick(3000);
-      expect(component.remainingSeconds).toBe(117);
-      expect(component.countdownPercentage).toBeCloseTo(97.5, 1);
+      expect(component.remainingSeconds).toBe(297);
+      expect(component.countdownPercentage).toBe(100);
 
       component.ngOnDestroy();
     }));
 
     // Regression guard: the countdown used to decrement by exactly 1 per
     // setInterval firing. Ticking through the 30-seconds-remaining mark
-    // (90s elapsed of the 120s window) must land on the exact wall-clock
+    // (270s elapsed of the 300s window) must land on the exact wall-clock
     // value, not drift from missed/coalesced ticks.
-    it('should be exactly 30 seconds remaining after 90 of the 120 seconds elapse', fakeAsync(() => {
+    it('should be exactly 30 seconds remaining after 270 of the 300 seconds elapse', fakeAsync(() => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       fixture.detectChanges();
 
-      tick(90_000);
+      tick(270_000);
       expect(component.remainingSeconds).toBe(30);
-      expect(component.countdownPercentage).toBeCloseTo(25, 1);
+      expect(component.countdownPercentage).toBeCloseTo(50, 1);
 
       component.ngOnDestroy();
     }));
@@ -1332,7 +1618,7 @@ describe('LoginComponent', () => {
       jest.spyOn(Date, 'now').mockImplementation(() => now);
 
       // Note: rxjs' timer(LOGIN_TIMEOUT_MS) also happens to schedule itself via
-      // setInterval (with a 120000ms delay) — only capture the countdown's own
+      // setInterval (with a 300000ms delay) — only capture the countdown's own
       // 1000ms tick, not that unrelated one.
       let intervalCallback: () => void = () => undefined;
       jest.spyOn(window, 'setInterval').mockImplementation(((cb: () => void, ms?: number) => {
@@ -1346,15 +1632,15 @@ describe('LoginComponent', () => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       fixture.detectChanges();
 
-      expect(component.remainingSeconds).toBe(120);
+      expect(component.remainingSeconds).toBe(300);
 
-      // 90 real seconds pass while the tab is backgrounded, but the
-      // browser only lets the interval fire ONCE instead of 90 times.
-      now += 90_000;
+      // 270 real seconds pass while the tab is backgrounded, but the
+      // browser only lets the interval fire ONCE instead of 270 times.
+      now += 270_000;
       intervalCallback();
 
       expect(component.remainingSeconds).toBe(30);
-      expect(component.countdownPercentage).toBeCloseTo(25, 1);
+      expect(component.countdownPercentage).toBeCloseTo(50, 1);
 
       component.ngOnDestroy();
       jest.restoreAllMocks();
@@ -1369,9 +1655,9 @@ describe('LoginComponent', () => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       fixture.detectChanges();
 
-      expect(component.remainingSeconds).toBe(120);
+      expect(component.remainingSeconds).toBe(300);
 
-      now += 45_000;
+      now += 225_000;
       document.dispatchEvent(new Event('visibilitychange'));
 
       expect(component.remainingSeconds).toBe(75);
@@ -1384,7 +1670,7 @@ describe('LoginComponent', () => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       fixture.detectChanges();
 
-      tick(119_000);
+      tick(299_000);
       expect(component.remainingSeconds).toBe(1);
       expect(component.waitingForVerification).toBe(true);
       expect(component.timedOut).toBe(false);
@@ -1418,7 +1704,7 @@ describe('LoginComponent', () => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       fixture.detectChanges();
 
-      tick(119_999);
+      tick(299_999);
       expect(component.walletCodeExpired()).toBe(false);
 
       tick(1);
@@ -1438,7 +1724,7 @@ describe('LoginComponent', () => {
     it('«Generar un código nuevo» asks the Verifier for a new wallet code for the same login', fakeAsync(() => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       fixture.detectChanges();
-      tick(120_000);
+      tick(300_000);
       startWalletMock().mockReturnValue(of({ authRequest: 'openid4vp://new', expires_in: 120 }));
 
       component.regenerateWalletCode();
@@ -1454,7 +1740,7 @@ describe('LoginComponent', () => {
       mockLocation();
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       fixture.detectChanges();
-      tick(120_000);
+      tick(300_000);
       startWalletMock().mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
 
       component.regenerateWalletCode();

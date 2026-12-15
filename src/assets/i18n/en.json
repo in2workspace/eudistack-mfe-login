@@ -59,5 +59,15 @@
   "error.copied": "Copied!",
   "error.back": "Go back",
   "login.walletCodeExpired": "The QR code has expired.",
-  "login.newWalletCode": "Create a new QR code"
+  "login.newWalletCode": "Create a new QR code",
+  "login.place.title": "Where is your wallet?",
+  "login.place.computer.title": "On this computer",
+  "login.place.computer.desc": "You will open it here.",
+  "login.place.computer.last": "You used it here last time",
+  "login.place.phone.title": "On my phone",
+  "login.place.phone.desc": "You will scan a QR code.",
+  "login.place.phone.last": "You used it last time",
+  "login.place.change": "Change where the wallet is",
+  "login.errorSameDeviceBrowser": "We could not open your wallet from this browser. Go back to the application and start again.",
+  "login.errorWalletNotOffered": "This sign-in does not accept the digital wallet. Go back to the application and start again."
 }

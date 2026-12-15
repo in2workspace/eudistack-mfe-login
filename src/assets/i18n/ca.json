@@ -59,5 +59,15 @@
   "error.copied": "Copiat!",
   "error.back": "Tornar",
   "login.walletCodeExpired": "El codi QR ha caducat.",
-  "login.newWalletCode": "Crear un codi QR nou"
+  "login.newWalletCode": "Crear un codi QR nou",
+  "login.place.title": "On tens la teva cartera?",
+  "login.place.computer.title": "En aquest ordinador",
+  "login.place.computer.desc": "L'obriràs aquí.",
+  "login.place.computer.last": "La vas fer servir aquí l'última vegada",
+  "login.place.phone.title": "Al meu mòbil",
+  "login.place.phone.desc": "Escanejaràs un codi QR.",
+  "login.place.phone.last": "La vas fer servir l'última vegada",
+  "login.place.change": "Canviar on és la cartera",
+  "login.errorSameDeviceBrowser": "No hem pogut obrir la teva cartera des d'aquest navegador. Torna a l'aplicació i comença de nou.",
+  "login.errorWalletNotOffered": "Aquest inici de sessió no admet la cartera digital. Torna a l'aplicació i comença de nou."
 }
