@@ -42,6 +42,7 @@
           (methodChosen)="chooseMethod($event)"
           (backToApplication)="backToApplication()">
         </app-method-selection>
+        <ng-container *ngTemplateOutlet="supportCard; context: { question: 'login.support.cantSignIn' }"></ng-container>
       </ng-container>
 
       <ng-container *ngIf="step() === 'walletPlace'">
@@ -214,11 +215,11 @@
 <!-- Tenant embedded footer (sanitized via DOMPurify — architecture.md §6 / ADR-arch-002/003/005) -->
 <div *ngIf="footerHtml && !timedOut && !errorMessage && !showSuccess" class="embedded-footer" [innerHTML]="footerHtml"></div>
 
-<ng-template #supportCard>
+<ng-template #supportCard let-question="question">
   <!-- Support card -->
   <div class="support-card" *ngIf="theme?.content?.supportUrl">
     <ion-icon name="mail-outline" aria-hidden="true"></ion-icon>
-    <span class="support-question">{{ 'login.support.needHelp' | translate }}</span>
+    <span class="support-question">{{ (question ?? 'login.support.needHelp') | translate }}</span>
     <a class="support-link"
        [href]="theme!.content.supportUrl"
        target="_blank"

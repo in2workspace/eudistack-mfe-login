@@ -263,6 +263,16 @@ describe('LoginComponent', () => {
       expect(component.essentialLevel()).toBeNull();
     });
 
+    it('offers a way out on the method selection for someone who cannot sign in', () => {
+      createComponent({ state: 's123' }, {}, of({ methods: ['x509', 'wallet'] }));
+      theme$.next({ ...baseTheme, content: { ...baseTheme.content, supportUrl: 'https://help.example.org' } });
+      fixture.detectChanges();
+
+      const card = fixture.debugElement.query(By.css('.support-card'));
+      expect(card.query(By.css('.support-question')).nativeElement.textContent.trim()).toBe('login.support.cantSignIn');
+      expect(card.query(By.css('.support-link')).attributes['href']).toBe('https://help.example.org');
+    });
+
     it('keeps the essential level the application requires', () => {
       createComponent(
         { state: 's123' }, {},
