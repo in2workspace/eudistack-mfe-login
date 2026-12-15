@@ -104,7 +104,9 @@ describe('LoginComponent', () => {
           provide: LoginMethodsService,
           useValue: {
             getMethods: jest.fn().mockReturnValue(methods$),
-            startWallet: jest.fn().mockReturnValue(NEVER),
+            startWallet: jest.fn().mockReturnValue(
+              queryParams['authRequest'] ? of({ authRequest: queryParams['authRequest'], expires_in: 300 }) : NEVER
+            ),
             startSameDeviceWallet: jest.fn().mockReturnValue(NEVER)
           }
         },
@@ -120,6 +122,13 @@ describe('LoginComponent', () => {
 
     fixture = TestBed.createComponent(LoginComponent);
     component = fixture.componentInstance;
+  }
+
+  /** A desktop asks where the wallet is first; «En mi móvil» shows the QR. */
+  function showQr(): void {
+    fixture.detectChanges();
+    component.chooseWalletPlace('phone');
+    fixture.detectChanges();
   }
 
   function withWidth(width: number): void {
@@ -177,7 +186,7 @@ describe('LoginComponent', () => {
 
     it('should connect SSE when state is provided', () => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      fixture.detectChanges();
+      showQr();
 
       const sseService = TestBed.inject(SseService);
       expect(sseService.connect).toHaveBeenCalledWith('s123');
@@ -193,13 +202,39 @@ describe('LoginComponent', () => {
   });
 
   describe('login steps', () => {
-    it('starts on the wallet step without asking for the methods when the address carries authRequest', () => {
-      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
+    it('asks where the wallet is, without asking for the methods, when the client only offers the wallet', () => {
+      createComponent({ authRequest: 'openid4vp://request', state: 's123' }, { isCanonical: true });
+      fixture.detectChanges();
+
+      expect(component.step()).toBe('walletPlace');
+      expect(TestBed.inject(LoginMethodsService).getMethods).not.toHaveBeenCalled();
+      expect(fixture.debugElement.queryAll(By.css('app-wallet-place button')).length).toBe(2);
+
+      component.chooseWalletPlace('computer');
+      expect(sameDeviceMock()).toHaveBeenCalledWith('s123');
+    });
+
+    it('shows the QR of a wallet-only client on «En mi móvil»', () => {
+      createComponent({ authRequest: 'openid4vp://request', state: 's123' }, { isCanonical: true });
+      showQr();
+
+      expect(component.step()).toBe('wallet');
+      expect(fixture.debugElement.query(By.css('qrcode'))).toBeTruthy();
+    });
+
+    it('a wallet-only client goes to the wallet step at once on a phone', () => {
+      withWidth(400);
+      createComponent({ authRequest: 'openid4vp://request', state: 's123' }, { isCanonical: true });
       fixture.detectChanges();
 
       expect(component.step()).toBe('wallet');
-      expect(TestBed.inject(LoginMethodsService).getMethods).not.toHaveBeenCalled();
-      expect(fixture.debugElement.query(By.css('qrcode'))).toBeTruthy();
+    });
+
+    it('a wallet-only client shows the QR at once when this computer cannot open the tenant wallet', () => {
+      createComponent({ authRequest: 'openid4vp://request', state: 's123' }, { isCanonical: false, resolvedEnv: null });
+      fixture.detectChanges();
+
+      expect(component.step()).toBe('wallet');
     });
 
     it('asks for the methods of the login when the address carries only state', () => {
@@ -295,7 +330,7 @@ describe('LoginComponent', () => {
     it('moves the wallet step to error when the SSE reports a failure', () => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       (TestBed.inject(SseService).connect as jest.Mock).mockReturnValue(throwError(() => new Error('boom')));
-      fixture.detectChanges();
+      showQr();
 
       expect(component.step()).toBe('error');
     });
@@ -916,7 +951,7 @@ describe('LoginComponent', () => {
 
     it('AC-01: the QR carries the tenant wallet address with the request encoded', () => {
       createComponent({ authRequest: AUTH_REQUEST, state: 's1' }, { isCanonical: false, resolvedEnv: CUSTOM_ENV });
-      fixture.detectChanges();
+      showQr();
 
       expect(qrdata()).toBe(
         `https://wallet.cgcom.example.com/protocol/callback?authorization_request=${encodeURIComponent(AUTH_REQUEST)}`
@@ -927,7 +962,7 @@ describe('LoginComponent', () => {
 
     it('AC-01: the QR and the same-device button carry the same address', () => {
       createComponent({ authRequest: AUTH_REQUEST, state: 's1' }, { isCanonical: false, resolvedEnv: CUSTOM_ENV });
-      fixture.detectChanges();
+      showQr();
 
       expect(qrdata()).toBe(component.walletRedirectUrl);
       component.ngOnDestroy();
@@ -935,7 +970,7 @@ describe('LoginComponent', () => {
 
     it('AC-06: on the canonical tenant the QR carries the absolute address (login origin + /wallet)', () => {
       createComponent({ authRequest: AUTH_REQUEST, state: 's1' }, { isCanonical: true });
-      fixture.detectChanges();
+      showQr();
 
       expect(qrdata()).toBe(
         `https://sandbox.dev.eudistack.net/wallet/protocol/callback?authorization_request=${encodeURIComponent(AUTH_REQUEST)}`
@@ -956,7 +991,7 @@ describe('LoginComponent', () => {
         { authRequest: AUTH_REQUEST, state: 's1' },
         { isCanonical: false, resolvedEnv: { ...CUSTOM_ENV, wallet: 'https://wallet.cgcom.example.com/app//' } }
       );
-      fixture.detectChanges();
+      showQr();
 
       expect(qrdata()).toBe(
         `https://wallet.cgcom.example.com/app/protocol/callback?authorization_request=${encodeURIComponent(AUTH_REQUEST)}`
@@ -985,7 +1020,7 @@ describe('LoginComponent', () => {
         { authRequest: AUTH_REQUEST, state: 's1' },
         { isCanonical: false, resolvedEnv: { ...CUSTOM_ENV, wallet: 'https://wallet.cgcom.example.com/app/?lang=es#home' } }
       );
-      fixture.detectChanges();
+      showQr();
 
       const url = new URL(qrdata());
       expect(url.origin + url.pathname).toBe('https://wallet.cgcom.example.com/app/protocol/callback');
@@ -1345,7 +1380,7 @@ describe('LoginComponent', () => {
   describe('countdown visibility', () => {
     it('shows the remaining time only in the last 60 seconds', fakeAsync(() => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      fixture.detectChanges();
+      showQr();
       expect(fixture.nativeElement.querySelector('.countdown-section')).toBeNull();
 
       tick(239_000);
@@ -1582,7 +1617,7 @@ describe('LoginComponent', () => {
 
     it('should decrement remainingSeconds when state is provided', fakeAsync(() => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      fixture.detectChanges();
+      showQr();
 
       tick(3000);
       expect(component.remainingSeconds).toBe(297);
@@ -1597,7 +1632,7 @@ describe('LoginComponent', () => {
     // value, not drift from missed/coalesced ticks.
     it('should be exactly 30 seconds remaining after 270 of the 300 seconds elapse', fakeAsync(() => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      fixture.detectChanges();
+      showQr();
 
       tick(270_000);
       expect(component.remainingSeconds).toBe(30);
@@ -1630,7 +1665,7 @@ describe('LoginComponent', () => {
       jest.spyOn(window, 'clearInterval').mockImplementation(() => undefined);
 
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      fixture.detectChanges();
+      showQr();
 
       expect(component.remainingSeconds).toBe(300);
 
@@ -1653,7 +1688,7 @@ describe('LoginComponent', () => {
       jest.spyOn(window, 'clearInterval').mockImplementation(() => undefined);
 
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      fixture.detectChanges();
+      showQr();
 
       expect(component.remainingSeconds).toBe(300);
 
@@ -1668,7 +1703,7 @@ describe('LoginComponent', () => {
 
     it('should not clear the interval before remainingSeconds reaches 0, absent success/error/timeout', fakeAsync(() => {
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
-      fixture.detectChanges();
+      showQr();
 
       tick(299_000);
       expect(component.remainingSeconds).toBe(1);
@@ -1759,7 +1794,7 @@ describe('LoginComponent', () => {
         throwError(() => new SseValidationError('CREDENTIAL_REVOKED', 'revoked'))
       );
 
-      fixture.detectChanges();
+      showQr();
 
       expect(component.errorMessage).toBe('login.errorCredentialRevoked');
       expect(component.waitingForVerification).toBe(false);
@@ -1771,7 +1806,7 @@ describe('LoginComponent', () => {
         throwError(() => new SseValidationError('LEVEL_NOT_MET', 'level'))
       );
 
-      fixture.detectChanges();
+      showQr();
 
       expect(component.errorMessage).toBe('login.errorLevelNotMet');
       expect(component.waitingForVerification).toBe(false);
@@ -1783,7 +1818,7 @@ describe('LoginComponent', () => {
         throwError(() => new SseValidationError('SIGNATURE_INVALID', 'bad'))
       );
 
-      fixture.detectChanges();
+      showQr();
 
       expect(component.errorMessage).toBe('login.error');
     });
@@ -1794,7 +1829,7 @@ describe('LoginComponent', () => {
         throwError(() => new Error('SSE connection failed'))
       );
 
-      fixture.detectChanges();
+      showQr();
 
       expect(component.errorMessage).toBe('login.error');
     });

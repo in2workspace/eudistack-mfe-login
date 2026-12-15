@@ -208,6 +208,10 @@ export class LoginComponent implements OnInit, OnDestroy {
 
     if (this.state && !this.authRequest) {
       this.loadMethods();
+    } else if (this.state && !this.isMobileLayout() && this.canOpenWallet) {
+      // A client that only offers the wallet: the Verifier sends the request in the address, with no method to
+      // choose. The question of where the wallet is comes all the same; without it, this computer has no way in.
+      this.chooseMethod('wallet');
     } else if (this.state) {
       this.enterWalletStep();
     }
