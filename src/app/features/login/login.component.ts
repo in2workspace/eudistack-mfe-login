@@ -278,7 +278,9 @@ export class LoginComponent implements OnInit, OnDestroy {
         this.step.set('walletPlace');
       }
     } else {
-      this.step.set('certificate');
+      // The doctor has just chosen the certificate: the browser asks for it at once. The certificate step stays
+      // only when it is the sole method, as the first screen of the sign-in.
+      this.startCertificateLogin();
     }
   }
 
@@ -407,7 +409,12 @@ export class LoginComponent implements OnInit, OnDestroy {
         this.methods.set(methods);
         this.essentialLevel.set(essential_level ?? null);
         if (methods.length === 1) {
-          this.chooseMethod(methods[0]);
+          if (methods[0] === 'x509') {
+            // The only method: its step is the first screen, so the browser does not ask with no context.
+            this.step.set('certificate');
+          } else {
+            this.chooseMethod(methods[0]);
+          }
         } else {
           this.step.set('methods');
         }

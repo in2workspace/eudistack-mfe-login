@@ -472,12 +472,13 @@ describe('LoginComponent', () => {
       expect(window.location.href).toBe('');
     }));
 
-    it('goes to the certificate step without asking for the wallet request when the certificate is chosen', () => {
+    it('starts the certificate login without asking for the wallet request when the certificate is chosen', () => {
       showSelection();
+      (TestBed.inject(CertificateLoginService).login as jest.Mock).mockReturnValue(NEVER);
 
       fixture.debugElement.queryAll(By.css('.method-option'))[0].nativeElement.click();
 
-      expect(component.step()).toBe('certificate');
+      expect(component.step()).toBe('validating');
       expect(startWalletMock()).not.toHaveBeenCalled();
     });
 
@@ -607,9 +608,15 @@ describe('LoginComponent', () => {
     function showCertificate(methods: LoginMethods['methods'] = ['x509', 'wallet']) {
       createComponent({ state: 's123' }, {}, of({ methods }));
       fixture.detectChanges();
-      if (methods.length > 1) {
+    }
+
+    /** With several methods, choosing the certificate; with only the certificate, «Continuar» on its step. */
+    function continueCertificate() {
+      if (component.step() === 'methods') {
         component.chooseMethod('x509');
         fixture.detectChanges();
+      } else {
+        click('app-certificate-step .primary-action');
       }
     }
 
@@ -622,17 +629,23 @@ describe('LoginComponent', () => {
       return fixture.debugElement.query(By.css(selector));
     }
 
-    it('shows the certificate step without calling the certificate address yet', () => {
-      showCertificate();
+    it('with only the certificate, shows its step without calling the certificate address yet', () => {
+      showCertificate(['x509']);
 
       expect(query('app-certificate-step')).toBeTruthy();
       expect(loginMock()).not.toHaveBeenCalled();
     });
 
-    it('offers «Cambiar de método» when the application offers another method', () => {
+    it('with several methods, choosing the certificate calls its address at once, with no step in between', () => {
       showCertificate(['x509', 'wallet']);
+      loginMock().mockReturnValue(NEVER);
 
-      expect(query('app-certificate-step .change-method')).toBeTruthy();
+      component.chooseMethod('x509');
+      fixture.detectChanges();
+
+      expect(loginMock()).toHaveBeenCalledWith('s123');
+      expect(query('app-certificate-step')).toBeNull();
+      expect(query('app-certificate-validating')).toBeTruthy();
     });
 
     it('hides «Cambiar de método» when the certificate is the only method', () => {
@@ -643,10 +656,10 @@ describe('LoginComponent', () => {
     });
 
     it('calls the certificate address and shows the waiting step on «Continuar»', () => {
-      showCertificate();
+      showCertificate(['x509']);
       loginMock().mockReturnValue(NEVER);
 
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       expect(loginMock()).toHaveBeenCalledWith('s123');
       expect(component.step()).toBe('validating');
@@ -658,7 +671,7 @@ describe('LoginComponent', () => {
       showCertificate();
       loginMock().mockReturnValue(of({ redirectUri: REDIRECT }));
 
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       expect(window.location.href).toBe(REDIRECT);
     });
@@ -676,7 +689,7 @@ describe('LoginComponent', () => {
       showCertificate();
       loginMock().mockReturnValue(of({ reason }));
 
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       expect(component.step()).toBe('error');
       expect(query('app-certificate-error .step-text').nativeElement.textContent)
@@ -688,7 +701,7 @@ describe('LoginComponent', () => {
       showCertificate();
       loginMock().mockReturnValue(of({ reason: 'certificate_revoked' }));
 
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       const buttons = fixture.debugElement.queryAll(By.css('app-certificate-error button'))
         .map(button => button.nativeElement.textContent.trim());
@@ -698,7 +711,7 @@ describe('LoginComponent', () => {
     it('returns to the selection from the error step, clearing the reason', () => {
       showCertificate();
       loginMock().mockReturnValue(of({ reason: 'certificate_not_natural_person' }));
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       click('app-certificate-error .primary-action');
 
@@ -711,7 +724,7 @@ describe('LoginComponent', () => {
       showCertificate(['x509']);
       loginMock().mockReturnValue(of({ reason: 'certificate_expired' }));
 
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       expect(query('app-certificate-error .primary-action')).toBeNull();
     });
@@ -720,7 +733,7 @@ describe('LoginComponent', () => {
       showCertificate();
       loginMock().mockReturnValue(of({ reason: 'internal_error' }));
 
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       const buttons = fixture.debugElement.queryAll(By.css('app-certificate-error button'))
         .map(button => button.nativeElement.textContent.trim());
@@ -729,7 +742,7 @@ describe('LoginComponent', () => {
 
     it('returns to the application from the certificate step', () => {
       mockLocation();
-      showCertificate();
+      showCertificate(['x509']);
       (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
 
       click('app-certificate-step .back-to-application');
@@ -742,7 +755,7 @@ describe('LoginComponent', () => {
       mockLocation();
       showCertificate();
       loginMock().mockReturnValue(of({ reason: 'level_not_met' }));
-      click('app-certificate-step .primary-action');
+      continueCertificate();
       (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
 
       click('app-certificate-error .back-to-application');
@@ -754,7 +767,7 @@ describe('LoginComponent', () => {
       mockLocation();
       showCertificate();
       loginMock().mockReturnValue(of({ reason: 'login_not_found' }));
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       click('app-certificate-error .back-to-application');
 
@@ -768,7 +781,7 @@ describe('LoginComponent', () => {
 
     it('tells the user to go back to the application from the certificate step when the login cannot be aborted', () => {
       mockLocation();
-      showCertificate();
+      showCertificate(['x509']);
 
       click('app-certificate-step .back-to-application');
 
@@ -782,7 +795,7 @@ describe('LoginComponent', () => {
       mockLocation();
       showCertificate();
       loginMock().mockReturnValue(of({ reason: 'certificate_expired' }));
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       click('app-certificate-error .back-to-application');
 
@@ -800,7 +813,7 @@ describe('LoginComponent', () => {
       mockLocation();
       showCertificate();
       loginMock().mockReturnValue(of({ reason: 'internal_error' }));
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       click('app-certificate-error .back-to-application');
 
@@ -812,7 +825,7 @@ describe('LoginComponent', () => {
       mockLocation();
       showCertificate();
       loginMock().mockReturnValue(of({ reason: 'certificate_expired' }));
-      click('app-certificate-step .primary-action');
+      continueCertificate();
       click('app-certificate-error .back-to-application');
       (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
 
@@ -825,7 +838,7 @@ describe('LoginComponent', () => {
 
     it('aborts the login once when «Volver a la aplicación» is clicked twice', () => {
       mockLocation();
-      showCertificate();
+      showCertificate(['x509']);
       const response$ = new Subject<string | null>();
       const abort = TestBed.inject(LoginSessionService).abort as jest.Mock;
       abort.mockReturnValue(response$);
@@ -842,7 +855,7 @@ describe('LoginComponent', () => {
       const pending = new Subject<never>();
       showCertificate();
       loginMock().mockReturnValue(pending.asObservable());
-      click('app-certificate-step .primary-action');
+      continueCertificate();
 
       component.ngOnDestroy();
 
