@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [3.4.3] - 2026-12-15
+
+### Changed
+
+- **EUD-402 — the `certificate_not_natural_person` message no longer mentions representatives**: it says the certificate belongs to an entity or is a seal, not a person, in es, en and ca.
+
+### Added
+
+- **EUD-402 — new reason `certificate_representative`**: the Verifier rejects representative certificates with its own code, and the login shows that the certificate is for acting on behalf of an entity and asks for the personal certificate, without representation, in es, en and ca.
+
 ## [3.4.2] - 2026-12-01
 
 ### Added

@@ -53,6 +53,7 @@ describe('CertificateLoginService', () => {
 
   it.each([
     [403, 'certificate_not_natural_person'],
+    [403, 'certificate_representative'],
     [403, 'certificate_revoked'],
     [403, 'level_not_met'],
     [404, 'login_not_found'],
