@@ -11,6 +11,7 @@ import {
   EMBED_ALLOWED_TAGS,
   EMBED_ALLOWED_ATTR,
   EMBED_ALLOWED_URI_REGEXP,
+  EMBED_URI_SAFE_ATTR,
 } from '../constants/embed-sanitizer.constants';
 
 /**
@@ -166,6 +167,7 @@ export class ThemeService {
       ALLOWED_TAGS: EMBED_ALLOWED_TAGS,
       ALLOWED_ATTR: EMBED_ALLOWED_ATTR,
       ALLOWED_URI_REGEXP: EMBED_ALLOWED_URI_REGEXP,
+      ADD_URI_SAFE_ATTR: EMBED_URI_SAFE_ATTR,
     });
     if (!clean.trim()) return null;
     const theme = this.theme$.value;
