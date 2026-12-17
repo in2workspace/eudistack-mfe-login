@@ -19,20 +19,37 @@ export const CERTIFICATE_LOGIN_REASONS = [
 
 export type CertificateLoginReason = typeof CERTIFICATE_LOGIN_REASONS[number];
 
+export type CertificateChannel = 'standard' | 'dnie';
+
+export const CERTIFICATE_KINDS = ['dnie', 'personal', 'entity_linked'] as const;
+
+export type CertificateKind = typeof CERTIFICATE_KINDS[number];
+
+export interface CertificateLoginSuccess {
+  redirectUri: string;
+  displayName?: string;
+  certificateKind?: CertificateKind;
+}
+
 export type CertificateLoginResult =
-  | { redirectUri: string }
+  | CertificateLoginSuccess
   | { reason: CertificateLoginReason };
 
 const TENANT_PLACEHOLDER = '{tenant}';
+const UNSUBSTITUTED_VARIABLE = '${';
 
 @Injectable({ providedIn: 'root' })
 export class CertificateLoginService {
   private readonly tenantService = inject(TenantService);
 
-  login(state: string): Observable<CertificateLoginResult> {
+  dnieAvailable(): boolean {
+    return this.configuredBaseUrl('dnie') !== '';
+  }
+
+  login(state: string, channel: CertificateChannel = 'standard'): Observable<CertificateLoginResult> {
     return new Observable<CertificateLoginResult>(subscriber => {
       const controller = new AbortController();
-      this.post(state, controller.signal).then(
+      this.post(state, channel, controller.signal).then(
         result => {
           subscriber.next(result);
           subscriber.complete();
@@ -43,8 +60,8 @@ export class CertificateLoginService {
     });
   }
 
-  private async post(state: string, signal: AbortSignal): Promise<CertificateLoginResult> {
-    const baseUrl = this.baseUrl();
+  private async post(state: string, channel: CertificateChannel, signal: AbortSignal): Promise<CertificateLoginResult> {
+    const baseUrl = this.baseUrl(channel);
     if (!baseUrl) {
       return { reason: 'trust_validation_unavailable' };
     }
@@ -65,17 +82,38 @@ export class CertificateLoginService {
 
     const body = await response.json().catch(() => null);
     if (response.ok && typeof body?.redirect_uri === 'string') {
-      return { redirectUri: body.redirect_uri };
+      return this.toSuccess(body);
     }
     return { reason: this.toReason(body?.type, response.status) };
   }
 
-  private baseUrl(): string {
-    let url = (environment.cert_base_url ?? '').replaceAll(TENANT_PLACEHOLDER, this.tenantService.tenant());
+  private baseUrl(channel: CertificateChannel): string {
+    let url = this.configuredBaseUrl(channel).replaceAll(TENANT_PLACEHOLDER, this.tenantService.tenant());
     while (url.endsWith('/')) {
       url = url.slice(0, -1);
     }
     return url;
+  }
+
+  private configuredBaseUrl(channel: CertificateChannel): string {
+    if (channel === 'standard') {
+      return environment.cert_base_url ?? '';
+    }
+    const legacy = environment.legacy_cert_base_url ?? '';
+    return legacy.includes(UNSUBSTITUTED_VARIABLE) ? '' : legacy.trim();
+  }
+
+  private toSuccess(body: Record<string, unknown>): CertificateLoginSuccess {
+    const success: CertificateLoginSuccess = { redirectUri: body['redirect_uri'] as string };
+    const displayName = typeof body['display_name'] === 'string' ? body['display_name'].trim() : '';
+    if (displayName) {
+      success.displayName = displayName;
+    }
+    const kind = CERTIFICATE_KINDS.find(known => known === body['certificate_kind']);
+    if (kind) {
+      success.certificateKind = kind;
+    }
+    return success;
   }
 
   private toReason(type: unknown, status: number): CertificateLoginReason {

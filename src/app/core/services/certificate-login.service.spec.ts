@@ -12,6 +12,7 @@ describe('CertificateLoginService', () => {
   let service: CertificateLoginService;
   let fetchMock: jest.Mock;
   const originalBaseUrl = environment.cert_base_url;
+  const originalLegacyBaseUrl = environment.legacy_cert_base_url;
 
   beforeEach(() => {
     fetchMock = jest.fn();
@@ -24,6 +25,7 @@ describe('CertificateLoginService', () => {
 
   afterEach(() => {
     environment.cert_base_url = originalBaseUrl;
+    environment.legacy_cert_base_url = originalLegacyBaseUrl;
   });
 
   it('should POST the state and the tenant to the certificate address of the tenant with CORS and credentials', async () => {
@@ -43,12 +45,86 @@ describe('CertificateLoginService', () => {
     }));
   });
 
+  it('should POST to the DNIe address of the tenant when the DNIe channel is chosen', async () => {
+    environment.cert_base_url = 'https://secure.stg.eudistack.net/verifier';
+    environment.legacy_cert_base_url = 'https://{tenant}-d.stg.eudistack.net/verifier/';
+    fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
+
+    await firstValueFrom(service.login('s1', 'dnie'));
+
+    expect(fetchMock.mock.calls[0][0]).toBe('https://cgcom-d.stg.eudistack.net/verifier/api/login/certificate');
+  });
+
+  it('should POST to the usual address when no channel is given', async () => {
+    environment.cert_base_url = 'https://secure.stg.eudistack.net/verifier';
+    environment.legacy_cert_base_url = 'https://secure-d.stg.eudistack.net/verifier';
+    fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
+
+    await firstValueFrom(service.login('s1'));
+
+    expect(fetchMock.mock.calls[0][0]).toBe('https://secure.stg.eudistack.net/verifier/api/login/certificate');
+  });
+
+  it('should offer the DNIe when its address is configured', () => {
+    environment.legacy_cert_base_url = 'https://secure-d.stg.eudistack.net/verifier';
+
+    expect(service.dnieAvailable()).toBe(true);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['blank', '  '],
+    ['missing', undefined],
+    ['left unsubstituted by the deployment', '${LEGACY_CERT_BASE_URL}'],
+  ])('should not offer the DNIe when its address is %s', (_, value) => {
+    environment.legacy_cert_base_url = value;
+
+    expect(service.dnieAvailable()).toBe(false);
+  });
+
+  it('should not call any address through the DNIe channel when its address is not configured', async () => {
+    environment.legacy_cert_base_url = '${LEGACY_CERT_BASE_URL}';
+
+    const result = await firstValueFrom(service.login('s1', 'dnie'));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ reason: 'trust_validation_unavailable' });
+  });
+
   it('should emit the redirect URI when the login is completed', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
 
     const result = await firstValueFrom(service.login('s1'));
 
     expect(result).toEqual({ redirectUri: 'https://portal.example.com/cb?code=c1&state=s1' });
+  });
+
+  it('should emit who signed in and with which kind of certificate when the Verifier says so', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, {
+      redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1',
+      display_name: ' Ana García ',
+      certificate_kind: 'dnie',
+    }));
+
+    const result = await firstValueFrom(service.login('s1'));
+
+    expect(result).toEqual({
+      redirectUri: 'https://portal.example.com/cb?code=c1&state=s1',
+      displayName: 'Ana García',
+      certificateKind: 'dnie',
+    });
+  });
+
+  it.each([
+    ['an unknown kind of certificate', { display_name: 'Ana García', certificate_kind: 'other' }, { displayName: 'Ana García' }],
+    ['a blank name', { display_name: '  ', certificate_kind: 'personal' }, { certificateKind: 'personal' }],
+    ['a name that is not text', { display_name: 42 }, {}],
+  ])('should leave out %s', async (_, fields, expected) => {
+    fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1', ...fields }));
+
+    const result = await firstValueFrom(service.login('s1'));
+
+    expect(result).toEqual({ redirectUri: 'https://portal.example.com/cb?code=c1&state=s1', ...expected });
   });
 
   it.each([
