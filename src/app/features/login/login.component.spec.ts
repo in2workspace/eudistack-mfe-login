@@ -66,7 +66,8 @@ describe('LoginComponent', () => {
   function createComponent(
     queryParams: Record<string, string> = {},
     tenantOverrides: { isCanonical?: boolean; resolvedEnv?: CustomDomainEnv | null } = {},
-    methods$: Observable<LoginMethods> = NEVER
+    methods$: Observable<LoginMethods> = NEVER,
+    dnieAvailable = false
   ) {
     theme$ = new BehaviorSubject<Theme | null>(baseTheme);
 
@@ -109,7 +110,7 @@ describe('LoginComponent', () => {
         },
         {
           provide: CertificateLoginService,
-          useValue: { login: jest.fn().mockReturnValue(NEVER) }
+          useValue: { login: jest.fn().mockReturnValue(NEVER), dnieAvailable: () => dnieAvailable }
         }
       ]
     }).overrideComponent(LoginComponent, {
@@ -408,12 +409,12 @@ describe('LoginComponent', () => {
       expect(window.location.href).toBe('');
     }));
 
-    it('goes to the certificate step without asking for the wallet request when the certificate is chosen', () => {
+    it('starts the certificate login without asking for the wallet request when the certificate is chosen', () => {
       showSelection();
 
       fixture.debugElement.queryAll(By.css('.method-option'))[0].nativeElement.click();
 
-      expect(component.step()).toBe('certificate');
+      expect(component.step()).toBe('validating');
       expect(startWalletMock()).not.toHaveBeenCalled();
     });
 
@@ -532,15 +533,6 @@ describe('LoginComponent', () => {
       return TestBed.inject(CertificateLoginService).login as jest.Mock;
     }
 
-    function showCertificate(methods: LoginMethods['methods'] = ['x509', 'wallet']) {
-      createComponent({ state: 's123' }, {}, of({ methods }));
-      fixture.detectChanges();
-      if (methods.length > 1) {
-        component.chooseMethod('x509');
-        fixture.detectChanges();
-      }
-    }
-
     function click(selector: string) {
       fixture.debugElement.query(By.css(selector)).nativeElement.click();
       fixture.detectChanges();
@@ -550,228 +542,418 @@ describe('LoginComponent', () => {
       return fixture.debugElement.query(By.css(selector));
     }
 
-    it('shows the certificate step without calling the certificate address yet', () => {
-      showCertificate();
+    function texts(selector: string): string[] {
+      return fixture.debugElement.queryAll(By.css(selector)).map(el => el.nativeElement.textContent.trim());
+    }
 
-      expect(query('app-certificate-step')).toBeTruthy();
-      expect(loginMock()).not.toHaveBeenCalled();
+    function showSelection(methods: LoginMethods['methods'] = ['x509', 'wallet'], dnieAvailable = true) {
+      createComponent({ state: 's123' }, {}, of({ methods }), dnieAvailable);
+      fixture.detectChanges();
+    }
+
+    function chooseOption(option: 'x509' | 'dnie') {
+      const index = component.methodOptions().indexOf(option);
+      fixture.debugElement.queryAll(By.css('app-method-selection .method-option'))[index].nativeElement.click();
+      fixture.detectChanges();
+    }
+
+    function useCertificate(result$: Observable<unknown>, methods: LoginMethods['methods'] = ['x509', 'wallet']) {
+      createComponent({ state: 's123' }, {}, of({ methods }));
+      loginMock().mockReturnValue(result$);
+      fixture.detectChanges();
+      if (methods.length > 1) {
+        chooseOption('x509');
+      } else {
+        click('app-certificate-step .option-standard');
+      }
+    }
+
+    describe('method selection with the DNIe', () => {
+      it('offers the certificate on this computer and the DNIe or chip card next to the other methods', () => {
+        showSelection();
+
+        expect(texts('app-method-selection .method-title')).toEqual([
+          'login.certificate.standard.title',
+          'login.certificate.dnie.title',
+          'login.methods.wallet.title',
+        ]);
+        expect(query('app-method-selection .window-note').nativeElement.textContent).toContain('login.certificate.windowNote');
+      });
+
+      it('keeps the usual certificate method when the DNIe address is not configured', () => {
+        showSelection(['x509', 'wallet'], false);
+
+        expect(texts('app-method-selection .method-title')).toEqual([
+          'login.methods.x509.title',
+          'login.methods.wallet.title',
+        ]);
+        expect(query('app-method-selection .window-note')).toBeNull();
+      });
+
+      it('shows the selection with both certificates when the certificate is the only method', () => {
+        showSelection(['x509']);
+
+        expect(component.step()).toBe('methods');
+        expect(texts('app-method-selection .method-title')).toEqual([
+          'login.certificate.standard.title',
+          'login.certificate.dnie.title',
+        ]);
+      });
+
+      it('logs in through the DNIe address when the DNIe or chip card is chosen', () => {
+        showSelection();
+        loginMock().mockReturnValue(NEVER);
+
+        chooseOption('dnie');
+
+        expect(loginMock()).toHaveBeenCalledWith('s123', 'dnie');
+        expect(component.step()).toBe('validating');
+      });
+
+      it('logs in through the usual address when the certificate on this computer is chosen', () => {
+        showSelection();
+        loginMock().mockReturnValue(NEVER);
+
+        chooseOption('x509');
+
+        expect(loginMock()).toHaveBeenCalledWith('s123', 'standard');
+        expect(startWalletMock()).not.toHaveBeenCalled();
+      });
     });
 
-    it('offers «Cambiar de método» when the application offers another method', () => {
-      showCertificate(['x509', 'wallet']);
+    describe('certificate step, when the certificate is the only method and there is no DNIe', () => {
+      function showCertificateStep() {
+        createComponent({ state: 's123' }, {}, of({ methods: ['x509'] }));
+        fixture.detectChanges();
+      }
 
-      expect(query('app-certificate-step .change-method')).toBeTruthy();
+      it('shows the certificate step without calling the certificate address yet', () => {
+        showCertificateStep();
+
+        expect(component.step()).toBe('certificate');
+        expect(query('app-certificate-step')).toBeTruthy();
+        expect(loginMock()).not.toHaveBeenCalled();
+      });
+
+      it('describes the option with the text under its button', () => {
+        showCertificateStep();
+
+        const id = query('app-certificate-step .certificate-option').nativeElement.getAttribute('aria-describedby');
+        expect(fixture.nativeElement.querySelector(`#${id}`).textContent.trim()).toBe('login.certificate.standard.desc');
+      });
+
+      it('hides «Cambiar de método»', () => {
+        showCertificateStep();
+
+        expect(query('app-certificate-step .change-method')).toBeNull();
+      });
+
+      it('calls the certificate address and shows the waiting step when the certificate is chosen', () => {
+        useCertificate(NEVER, ['x509']);
+
+        expect(loginMock()).toHaveBeenCalledWith('s123', 'standard');
+        expect(component.step()).toBe('validating');
+        expect(query('app-certificate-validating')).toBeTruthy();
+      });
+
+      it('returns to the application from the certificate step', () => {
+        mockLocation();
+        showCertificateStep();
+        (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
+
+        click('app-certificate-step .back-to-application');
+
+        expect(TestBed.inject(LoginSessionService).abort).toHaveBeenCalledWith('s123');
+        expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      });
+
+      it('tells the user to go back to the application when the login cannot be aborted', () => {
+        mockLocation();
+        showCertificateStep();
+
+        click('app-certificate-step .back-to-application');
+
+        expect(window.location.href).toBe('');
+        expect(query('app-certificate-step')).toBeNull();
+        expect(query('.timeout-card').nativeElement.textContent).toContain('login.timeoutReturnToApp');
+        expect(query('button')).toBeNull();
+      });
+
+      it('aborts the login once when «Volver a la aplicación» is clicked twice', () => {
+        mockLocation();
+        showCertificateStep();
+        const response$ = new Subject<string | null>();
+        const abort = TestBed.inject(LoginSessionService).abort as jest.Mock;
+        abort.mockReturnValue(response$);
+
+        click('app-certificate-step .back-to-application');
+        click('app-certificate-step .back-to-application');
+        response$.next(RP_ERROR_REDIRECT);
+
+        expect(abort).toHaveBeenCalledTimes(1);
+        expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      });
     });
 
-    it('hides «Cambiar de método» when the certificate is the only method', () => {
-      showCertificate(['x509']);
+    describe('error', () => {
+      it.each([
+        'certificate_not_qualified',
+        'certificate_not_natural_person',
+        'certificate_representative',
+        'certificate_expired',
+        'certificate_revoked',
+        'trust_validation_unavailable',
+        'level_not_met',
+        'login_not_found',
+      ] as const)('shows the message of %s on the error step', reason => {
+        useCertificate(of({ reason }));
 
-      expect(component.step()).toBe('certificate');
-      expect(query('app-certificate-step .change-method')).toBeNull();
+        expect(component.step()).toBe('error');
+        expect(query('app-certificate-error .step-text').nativeElement.textContent)
+          .toContain(`login.certificate.reason.${reason}`);
+        expect(query('.error-card')).toBeNull();
+      });
+
+      it('offers no retry on the error step', () => {
+        useCertificate(of({ reason: 'certificate_revoked' }));
+
+        expect(texts('app-certificate-error button')).toEqual(['login.backToApplication', 'login.changeMethod']);
+      });
+
+      it('returns to the selection from the error step, clearing the reason', () => {
+        useCertificate(of({ reason: 'certificate_not_natural_person' }));
+
+        click('app-certificate-error .primary-action');
+
+        expect(component.step()).toBe('methods');
+        expect(component.certificateErrorReason()).toBeNull();
+        expect(query('app-method-selection')).toBeTruthy();
+      });
+
+      it('hides «Cambiar de método» on the error step when the certificate is the only method', () => {
+        useCertificate(of({ reason: 'certificate_expired' }), ['x509']);
+
+        expect(query('app-certificate-error .primary-action')).toBeNull();
+      });
+
+      it('offers only «Volver a la aplicación» after an internal error, because the login is already used', () => {
+        useCertificate(of({ reason: 'internal_error' }));
+
+        expect(texts('app-certificate-error button')).toEqual(['login.backToApplication']);
+      });
+
+      it('returns to the application from the error step', () => {
+        mockLocation();
+        useCertificate(of({ reason: 'level_not_met' }));
+        (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
+
+        click('app-certificate-error .back-to-application');
+
+        expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      });
+
+      it('replaces the certificate error with the go-back message when the login cannot be aborted', () => {
+        mockLocation();
+        useCertificate(of({ reason: 'login_not_found' }));
+
+        click('app-certificate-error .back-to-application');
+
+        expect(window.location.href).toBe('');
+        expect(component.step()).toBe('expired');
+        expect(component.returnUnavailable()).toBe(true);
+        expect(query('app-certificate-error')).toBeNull();
+        expect(query('.timeout-card').nativeElement.textContent).toContain('login.timeoutReturnToApp');
+        expect(query('button')).toBeNull();
+      });
+
+      it('keeps any other certificate error, without a dead way back, when the login cannot be aborted', () => {
+        mockLocation();
+        useCertificate(of({ reason: 'certificate_expired' }));
+
+        click('app-certificate-error .back-to-application');
+
+        expect(window.location.href).toBe('');
+        expect(component.step()).toBe('error');
+        expect(component.certificateErrorReason()).toBe('certificate_expired');
+        expect(query('.timeout-card')).toBeNull();
+        expect(query('app-certificate-error .return-unavailable').nativeElement.textContent)
+          .toContain('login.returnUnavailable');
+        expect(query('app-certificate-error .back-to-application')).toBeNull();
+        expect(query('app-certificate-error .primary-action')).toBeTruthy();
+      });
+
+      it('leaves no button after an internal error when the login cannot be aborted', () => {
+        mockLocation();
+        useCertificate(of({ reason: 'internal_error' }));
+
+        click('app-certificate-error .back-to-application');
+
+        expect(query('app-certificate-error .return-unavailable')).toBeTruthy();
+        expect(query('button')).toBeNull();
+      });
+
+      it('offers «Volver a la aplicación» again after changing method', () => {
+        mockLocation();
+        useCertificate(of({ reason: 'certificate_expired' }));
+        click('app-certificate-error .back-to-application');
+        (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
+
+        click('app-certificate-error .primary-action');
+        click('app-method-selection .back-to-application');
+
+        expect(component.returnUnavailable()).toBe(false);
+        expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      });
     });
 
-    it('calls the certificate address and shows the waiting step on «Continuar»', () => {
-      showCertificate();
-      loginMock().mockReturnValue(NEVER);
+    describe('identification not completed', () => {
+      function failWithoutCertificate(option: 'x509' | 'dnie', dnieAvailable = true) {
+        showSelection(['x509', 'wallet'], dnieAvailable);
+        loginMock().mockReturnValue(of({ reason: 'certificate_missing' }));
+        chooseOption(option);
+      }
 
-      click('app-certificate-step .primary-action');
+      it('replaces the error screen when no certificate arrives', () => {
+        failWithoutCertificate('x509');
 
-      expect(loginMock()).toHaveBeenCalledWith('s123');
-      expect(component.step()).toBe('validating');
-      expect(query('app-certificate-validating')).toBeTruthy();
+        expect(component.step()).toBe('not-completed');
+        expect(query('app-certificate-error')).toBeNull();
+        expect(query('app-certificate-not-completed h1').nativeElement.textContent)
+          .toContain('login.certificate.notCompleted.title');
+      });
+
+      it('offers the other option first and repeating the same one second', () => {
+        failWithoutCertificate('x509');
+
+        expect(texts('app-certificate-not-completed .retry-actions button')).toEqual([
+          'login.certificate.notCompleted.try.dnie',
+          'login.certificate.notCompleted.retry.standard',
+        ]);
+        expect(query('app-certificate-not-completed .retry-same').nativeElement.classList).toContain('secondary-action');
+      });
+
+      it('offers the certificate on this computer first when the DNIe did not complete', () => {
+        failWithoutCertificate('dnie');
+
+        expect(texts('app-certificate-not-completed .retry-actions button')).toEqual([
+          'login.certificate.notCompleted.try.standard',
+          'login.certificate.notCompleted.retry.dnie',
+        ]);
+      });
+
+      it('tries the other option through its own address', () => {
+        failWithoutCertificate('x509');
+        loginMock().mockReturnValue(NEVER);
+
+        click('app-certificate-not-completed .try-other');
+
+        expect(loginMock()).toHaveBeenLastCalledWith('s123', 'dnie');
+        expect(component.step()).toBe('validating');
+      });
+
+      it('repeats the same option', () => {
+        failWithoutCertificate('dnie');
+        loginMock().mockReturnValue(NEVER);
+
+        click('app-certificate-not-completed .retry-same');
+
+        expect(loginMock()).toHaveBeenLastCalledWith('s123', 'dnie');
+      });
+
+      it('offers only repeating, as the main action, when the DNIe address is not configured', () => {
+        failWithoutCertificate('x509', false);
+
+        expect(texts('app-certificate-not-completed .retry-actions button')).toEqual([
+          'login.certificate.notCompleted.retry.standard',
+        ]);
+        expect(query('app-certificate-not-completed .retry-same').nativeElement.classList).toContain('primary-action');
+      });
+
+      it('returns to the application with the error redirect on «Salir»', () => {
+        mockLocation();
+        failWithoutCertificate('x509');
+        (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
+
+        click('app-certificate-not-completed .back-to-application');
+
+        expect(TestBed.inject(LoginSessionService).abort).toHaveBeenCalledWith('s123');
+        expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      });
+
+      it('focuses the title', () => {
+        failWithoutCertificate('x509');
+
+        expect(document.activeElement).toBe(query('app-certificate-not-completed h1').nativeElement);
+      });
     });
 
-    it('goes to the application with the code when the certificate is valid', () => {
-      mockLocation();
-      showCertificate();
-      loginMock().mockReturnValue(of({ redirectUri: REDIRECT }));
+    describe('signed in', () => {
+      function signIn(result: Record<string, unknown> = { redirectUri: REDIRECT, displayName: 'Ana García', certificateKind: 'dnie' }) {
+        mockLocation();
+        showSelection();
+        loginMock().mockReturnValue(of(result));
+        chooseOption('dnie');
+      }
 
-      click('app-certificate-step .primary-action');
+      it('says who signed in, and with which certificate, before going to the application', () => {
+        signIn();
 
-      expect(window.location.href).toBe(REDIRECT);
-    });
+        expect(component.step()).toBe('signed-in');
+        expect(query('app-certificate-signed-in h1').nativeElement.textContent).toContain('login.certificate.signedIn.title');
+        expect(window.location.href).toBe('');
+      });
 
-    it.each([
-      'certificate_missing',
-      'certificate_not_qualified',
-      'certificate_not_natural_person',
-      'certificate_representative',
-      'certificate_expired',
-      'certificate_revoked',
-      'trust_validation_unavailable',
-      'level_not_met',
-      'login_not_found',
-    ] as const)('shows the message of %s on the error step', reason => {
-      showCertificate();
-      loginMock().mockReturnValue(of({ reason }));
+      it('says only who signed in when the kind of certificate is unknown', () => {
+        signIn({ redirectUri: REDIRECT, displayName: 'Ana García' });
 
-      click('app-certificate-step .primary-action');
+        expect(query('app-certificate-signed-in h1').nativeElement.textContent)
+          .toContain('login.certificate.signedIn.titleWithoutKind');
+      });
 
-      expect(component.step()).toBe('error');
-      expect(query('app-certificate-error .step-text').nativeElement.textContent)
-        .toContain(`login.certificate.reason.${reason}`);
-      expect(query('.error-card')).toBeNull();
-    });
+      it('goes straight to the application with the code when the Verifier does not say who signed in', () => {
+        signIn({ redirectUri: REDIRECT });
 
-    it('offers no retry on the error step', () => {
-      showCertificate();
-      loginMock().mockReturnValue(of({ reason: 'certificate_revoked' }));
+        expect(window.location.href).toBe(REDIRECT);
+      });
 
-      click('app-certificate-step .primary-action');
+      it('goes to the application with the code on «Continuar»', () => {
+        signIn();
 
-      const buttons = fixture.debugElement.queryAll(By.css('app-certificate-error button'))
-        .map(button => button.nativeElement.textContent.trim());
-      expect(buttons).toEqual(['login.backToApplication', 'login.changeMethod']);
-    });
+        click('app-certificate-signed-in .continue');
 
-    it('returns to the selection from the error step, clearing the reason', () => {
-      showCertificate();
-      loginMock().mockReturnValue(of({ reason: 'certificate_not_natural_person' }));
-      click('app-certificate-step .primary-action');
+        expect(window.location.href).toBe(REDIRECT);
+      });
 
-      click('app-certificate-error .primary-action');
+      it('returns to the method selection without going to the application on «No soy yo»', () => {
+        signIn();
 
-      expect(component.step()).toBe('methods');
-      expect(component.certificateErrorReason()).toBeNull();
-      expect(query('app-method-selection')).toBeTruthy();
-    });
+        click('app-certificate-signed-in .not-me');
 
-    it('hides «Cambiar de método» on the error step when the certificate is the only method', () => {
-      showCertificate(['x509']);
-      loginMock().mockReturnValue(of({ reason: 'certificate_expired' }));
+        expect(window.location.href).toBe('');
+        expect(component.step()).toBe('methods');
+        expect(component.certificateSignedIn()).toBeNull();
+        expect(query('app-method-selection')).toBeTruthy();
+      });
 
-      click('app-certificate-step .primary-action');
+      it('returns to the certificate step on «No soy yo» when the certificate is the only method', () => {
+        mockLocation();
+        useCertificate(of({ redirectUri: REDIRECT, displayName: 'Ana García' }), ['x509']);
 
-      expect(query('app-certificate-error .primary-action')).toBeNull();
-    });
+        click('app-certificate-signed-in .not-me');
 
-    it('offers only «Volver a la aplicación» after an internal error, because the login is already used', () => {
-      showCertificate();
-      loginMock().mockReturnValue(of({ reason: 'internal_error' }));
+        expect(component.step()).toBe('certificate');
+      });
 
-      click('app-certificate-step .primary-action');
+      it('focuses the title', () => {
+        signIn();
 
-      const buttons = fixture.debugElement.queryAll(By.css('app-certificate-error button'))
-        .map(button => button.nativeElement.textContent.trim());
-      expect(buttons).toEqual(['login.backToApplication']);
-    });
-
-    it('returns to the application from the certificate step', () => {
-      mockLocation();
-      showCertificate();
-      (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
-
-      click('app-certificate-step .back-to-application');
-
-      expect(TestBed.inject(LoginSessionService).abort).toHaveBeenCalledWith('s123');
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
-    });
-
-    it('returns to the application from the error step', () => {
-      mockLocation();
-      showCertificate();
-      loginMock().mockReturnValue(of({ reason: 'level_not_met' }));
-      click('app-certificate-step .primary-action');
-      (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
-
-      click('app-certificate-error .back-to-application');
-
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
-    });
-
-    it('replaces the certificate error with the go-back message when the login cannot be aborted', () => {
-      mockLocation();
-      showCertificate();
-      loginMock().mockReturnValue(of({ reason: 'login_not_found' }));
-      click('app-certificate-step .primary-action');
-
-      click('app-certificate-error .back-to-application');
-
-      expect(window.location.href).toBe('');
-      expect(component.step()).toBe('expired');
-      expect(component.returnUnavailable()).toBe(true);
-      expect(query('app-certificate-error')).toBeNull();
-      expect(query('.timeout-card').nativeElement.textContent).toContain('login.timeoutReturnToApp');
-      expect(query('button')).toBeNull();
-    });
-
-    it('tells the user to go back to the application from the certificate step when the login cannot be aborted', () => {
-      mockLocation();
-      showCertificate();
-
-      click('app-certificate-step .back-to-application');
-
-      expect(window.location.href).toBe('');
-      expect(query('app-certificate-step')).toBeNull();
-      expect(query('.timeout-card').nativeElement.textContent).toContain('login.timeoutReturnToApp');
-      expect(query('button')).toBeNull();
-    });
-
-    it('keeps any other certificate error, without a dead way back, when the login cannot be aborted', () => {
-      mockLocation();
-      showCertificate();
-      loginMock().mockReturnValue(of({ reason: 'certificate_expired' }));
-      click('app-certificate-step .primary-action');
-
-      click('app-certificate-error .back-to-application');
-
-      expect(window.location.href).toBe('');
-      expect(component.step()).toBe('error');
-      expect(component.certificateErrorReason()).toBe('certificate_expired');
-      expect(query('.timeout-card')).toBeNull();
-      expect(query('app-certificate-error .return-unavailable').nativeElement.textContent)
-        .toContain('login.returnUnavailable');
-      expect(query('app-certificate-error .back-to-application')).toBeNull();
-      expect(query('app-certificate-error .primary-action')).toBeTruthy();
-    });
-
-    it('leaves no button after an internal error when the login cannot be aborted', () => {
-      mockLocation();
-      showCertificate();
-      loginMock().mockReturnValue(of({ reason: 'internal_error' }));
-      click('app-certificate-step .primary-action');
-
-      click('app-certificate-error .back-to-application');
-
-      expect(query('app-certificate-error .return-unavailable')).toBeTruthy();
-      expect(query('button')).toBeNull();
-    });
-
-    it('offers «Volver a la aplicación» again after changing method', () => {
-      mockLocation();
-      showCertificate();
-      loginMock().mockReturnValue(of({ reason: 'certificate_expired' }));
-      click('app-certificate-step .primary-action');
-      click('app-certificate-error .back-to-application');
-      (TestBed.inject(LoginSessionService).abort as jest.Mock).mockReturnValue(of(RP_ERROR_REDIRECT));
-
-      click('app-certificate-error .primary-action');
-      click('app-method-selection .back-to-application');
-
-      expect(component.returnUnavailable()).toBe(false);
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
-    });
-
-    it('aborts the login once when «Volver a la aplicación» is clicked twice', () => {
-      mockLocation();
-      showCertificate();
-      const response$ = new Subject<string | null>();
-      const abort = TestBed.inject(LoginSessionService).abort as jest.Mock;
-      abort.mockReturnValue(response$);
-
-      click('app-certificate-step .back-to-application');
-      click('app-certificate-step .back-to-application');
-      response$.next(RP_ERROR_REDIRECT);
-
-      expect(abort).toHaveBeenCalledTimes(1);
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+        expect(document.activeElement).toBe(query('app-certificate-signed-in h1').nativeElement);
+      });
     });
 
     it('cancels the certificate call when the component is destroyed', () => {
       const pending = new Subject<never>();
-      showCertificate();
-      loginMock().mockReturnValue(pending.asObservable());
-      click('app-certificate-step .primary-action');
+      useCertificate(pending.asObservable());
 
       component.ngOnDestroy();
 
@@ -1776,7 +1958,7 @@ describe('LoginComponent', () => {
           { provide: TenantService, useValue: makeTenantService() },
           { provide: LoginSessionService, useValue: { abort: jest.fn().mockReturnValue(of(null)) } },
           { provide: LoginMethodsService, useValue: { getMethods: jest.fn().mockReturnValue(NEVER) } },
-          { provide: CertificateLoginService, useValue: { login: jest.fn().mockReturnValue(NEVER) } },
+          { provide: CertificateLoginService, useValue: { login: jest.fn().mockReturnValue(NEVER), dnieAvailable: () => false } },
         ]
       }).overrideComponent(LoginComponent, {
         remove: { imports: [QRCodeComponent] },
@@ -1888,7 +2070,7 @@ describe('LoginComponent', () => {
           { provide: TenantService, useValue: makeTenantService() },
           { provide: LoginSessionService, useValue: { abort: jest.fn().mockReturnValue(of(null)) } },
           { provide: LoginMethodsService, useValue: { getMethods: jest.fn().mockReturnValue(NEVER) } },
-          { provide: CertificateLoginService, useValue: { login: jest.fn().mockReturnValue(NEVER) } },
+          { provide: CertificateLoginService, useValue: { login: jest.fn().mockReturnValue(NEVER), dnieAvailable: () => false } },
         ]
       }).overrideComponent(LoginComponent, {
         remove: { imports: [QRCodeComponent] },

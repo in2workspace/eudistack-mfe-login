@@ -1,0 +1,20 @@
+<h1 #title class="step-title" tabindex="-1">{{ 'login.certificate.notCompleted.title' | translate }}</h1>
+<p class="step-text">{{ 'login.certificate.notCompleted.text' | translate }}</p>
+<p class="step-text pin-warning" *ngIf="pinWarning() as warning">{{ warning }}</p>
+
+<div class="retry-actions">
+  <button type="button" class="primary-action try-other" *ngIf="offersOtherChannel()" (click)="retry.emit(otherChannel())">
+    {{ 'login.certificate.notCompleted.try.' + otherChannel() | translate }}
+  </button>
+  <button type="button" class="retry-same" [class.primary-action]="!offersOtherChannel()"
+          [class.secondary-action]="offersOtherChannel()" (click)="retry.emit(channel())">
+    {{ 'login.certificate.notCompleted.retry.' + channel() | translate }}
+  </button>
+</div>
+
+<div class="step-actions">
+  <button type="button" class="back-to-application" (click)="exit.emit()">
+    {{ 'login.certificate.notCompleted.exit' | translate }}
+  </button>
+  <p class="help" *ngIf="help() as helpText">{{ helpText }}</p>
+</div>

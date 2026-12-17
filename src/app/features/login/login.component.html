@@ -38,7 +38,7 @@
       <ng-container *ngIf="step() === 'methods'">
         <h1 class="signin-title">{{ 'login.methods.title' | translate }}</h1>
         <app-method-selection
-          [methods]="methods()"
+          [methods]="methodOptions()"
           [levelNoticeKey]="levelNoticeKey()"
           (methodChosen)="chooseMethod($event)"
           (backToApplication)="backToApplication()">
@@ -48,12 +48,28 @@
       <app-certificate-step
         *ngIf="step() === 'certificate'"
         [canChangeMethod]="hasOtherMethods()"
-        (confirmed)="startCertificateLogin()"
+        (chosen)="startCertificateLogin($event)"
         (changeMethod)="changeMethod()"
         (backToApplication)="backToApplication()">
       </app-certificate-step>
 
       <app-certificate-validating *ngIf="step() === 'validating'"></app-certificate-validating>
+
+      <app-certificate-not-completed
+        *ngIf="step() === 'not-completed'"
+        [channel]="certificateChannel()"
+        [offersOtherChannel]="offersDnie"
+        (retry)="startCertificateLogin($event)"
+        (exit)="backToApplication()">
+      </app-certificate-not-completed>
+
+      <app-certificate-signed-in
+        *ngIf="step() === 'signed-in' && certificateSignedIn() as signedIn"
+        [displayName]="signedIn.displayName ?? ''"
+        [certificateKind]="signedIn.certificateKind"
+        (continued)="continueToApplication()"
+        (notMe)="notMe()">
+      </app-certificate-signed-in>
 
       <app-certificate-error
         *ngIf="step() === 'error' && certificateErrorReason() as reason"

@@ -1,0 +1,6 @@
+@use '../login-actions';
+
+:host { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; padding-top: 24px; }
+
+.step-title:focus { outline: none; }
+.step-title:focus-visible { outline: 3px solid var(--primary-contrast-color); outline-offset: 3px; }

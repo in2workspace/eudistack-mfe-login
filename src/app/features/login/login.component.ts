@@ -11,10 +11,17 @@ import { debounceTime, map, switchMap, tap } from 'rxjs/operators';
 import { SSE_VALIDATION_CODE, SseService, SseValidationError } from '../../core/services/sse.service';
 import { LoginSessionService } from '../../core/services/login-session.service';
 import { LoginMethod, LoginMethodsService } from '../../core/services/login-methods.service';
-import { CertificateLoginReason, CertificateLoginService } from '../../core/services/certificate-login.service';
-import { MethodSelectionComponent } from './method-selection/method-selection.component';
+import {
+  CertificateChannel,
+  CertificateLoginReason,
+  CertificateLoginService,
+  CertificateLoginSuccess
+} from '../../core/services/certificate-login.service';
+import { LoginOption, MethodSelectionComponent } from './method-selection/method-selection.component';
 import { CertificateStepComponent } from './certificate-step/certificate-step.component';
 import { CertificateValidatingComponent } from './certificate-validating/certificate-validating.component';
+import { CertificateNotCompletedComponent } from './certificate-not-completed/certificate-not-completed.component';
+import { CertificateSignedInComponent } from './certificate-signed-in/certificate-signed-in.component';
 import { CertificateErrorComponent } from './certificate-error/certificate-error.component';
 import { ThemeService } from '../../core/services/theme.service';
 import { TenantService } from '../../core/services/tenant.service';
@@ -33,7 +40,16 @@ const QR_MAX_SIZE_PX = 300;
 const QR_FRAME_ALLOWANCE_PX = 36;
 const RESIZE_DEBOUNCE_MS = 120;
 
-export type LoginStep = 'loading' | 'methods' | 'wallet' | 'certificate' | 'validating' | 'expired' | 'error';
+export type LoginStep =
+  | 'loading'
+  | 'methods'
+  | 'wallet'
+  | 'certificate'
+  | 'validating'
+  | 'not-completed'
+  | 'signed-in'
+  | 'expired'
+  | 'error';
 
 const LEVEL_NOTICES: Record<string, string> = {
   'http://eidas.europa.eu/LoA/high': 'login.methods.levelNotice.high',
@@ -59,6 +75,8 @@ function validationErrorMessage(err: unknown): string {
     MethodSelectionComponent,
     CertificateStepComponent,
     CertificateValidatingComponent,
+    CertificateNotCompletedComponent,
+    CertificateSignedInComponent,
     CertificateErrorComponent
   ],
   templateUrl: './login.component.html',
@@ -82,7 +100,12 @@ export class LoginComponent implements OnInit, OnDestroy {
   readonly step = signal<LoginStep>('wallet');
   readonly methods = signal<LoginMethod[]>([]);
   readonly essentialLevel = signal<string | null>(null);
-  readonly hasOtherMethods = computed(() => this.methods().length > 1);
+  readonly methodOptions = computed<LoginOption[]>(() =>
+    this.methods().flatMap((method): LoginOption[] => method === 'x509' && this.offersDnie ? ['x509', 'dnie'] : [method])
+  );
+  readonly hasOtherMethods = computed(() => this.methodOptions().length > 1);
+  readonly certificateChannel = signal<CertificateChannel>('standard');
+  readonly certificateSignedIn = signal<CertificateLoginSuccess | null>(null);
   readonly levelNoticeKey = computed(() => LEVEL_NOTICES[this.essentialLevel() ?? ''] ?? null);
   readonly certificateErrorReason = signal<CertificateLoginReason | null>(null);
   readonly returnUnavailable = signal(false);
@@ -124,6 +147,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   private readonly loginSessionService = inject(LoginSessionService);
   private readonly loginMethodsService = inject(LoginMethodsService);
   private readonly certificateLoginService = inject(CertificateLoginService);
+  readonly offersDnie = this.certificateLoginService.dnieAvailable();
 
   /**
    * Absolute base address of the tenant's wallet, or `null` when there is no usable one.
@@ -211,11 +235,11 @@ export class LoginComponent implements OnInit, OnDestroy {
     }
   }
 
-  chooseMethod(method: LoginMethod): void {
-    if (method === 'wallet') {
+  chooseMethod(option: LoginOption): void {
+    if (option === 'wallet') {
       this.requestWallet();
     } else {
-      this.step.set('certificate');
+      this.startCertificateLogin(option === 'dnie' ? 'dnie' : 'standard');
     }
   }
 
@@ -223,20 +247,37 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.leaveWalletStep();
     this.certificateSub?.unsubscribe();
     this.certificateErrorReason.set(null);
+    this.certificateSignedIn.set(null);
     this.returnUnavailable.set(false);
     this.step.set('methods');
   }
 
-  startCertificateLogin(): void {
+  startCertificateLogin(channel: CertificateChannel): void {
+    this.certificateSub?.unsubscribe();
+    this.certificateChannel.set(channel);
     this.step.set('validating');
-    this.certificateSub = this.certificateLoginService.login(this.state).subscribe(result => {
-      if ('redirectUri' in result) {
-        window.location.href = result.redirectUri;
+    this.certificateSub = this.certificateLoginService.login(this.state, channel).subscribe(result => {
+      if (!('redirectUri' in result)) {
+        this.showCertificateFailure(result.reason);
+      } else if (result.displayName) {
+        this.certificateSignedIn.set(result);
+        this.step.set('signed-in');
       } else {
-        this.certificateErrorReason.set(result.reason);
-        this.step.set('error');
+        window.location.href = result.redirectUri;
       }
     });
+  }
+
+  continueToApplication(): void {
+    const signedIn = this.certificateSignedIn();
+    if (signedIn) {
+      window.location.href = signedIn.redirectUri;
+    }
+  }
+
+  notMe(): void {
+    this.certificateSignedIn.set(null);
+    this.step.set(this.hasOtherMethods() ? 'methods' : 'certificate');
   }
 
   backToApplication(): void {
@@ -275,6 +316,15 @@ export class LoginComponent implements OnInit, OnDestroy {
     url.pathname = `${path}/protocol/callback`;
     url.searchParams.set('authorization_request', this.authRequest);
     return url.href;
+  }
+
+  private showCertificateFailure(reason: CertificateLoginReason): void {
+    if (reason === 'certificate_missing') {
+      this.step.set('not-completed');
+      return;
+    }
+    this.certificateErrorReason.set(reason);
+    this.step.set('error');
   }
 
   private requestWallet(): void {
@@ -324,10 +374,13 @@ export class LoginComponent implements OnInit, OnDestroy {
         }
         this.methods.set(methods);
         this.essentialLevel.set(essential_level ?? null);
-        if (methods.length === 1) {
-          this.chooseMethod(methods[0]);
-        } else {
+        const options = this.methodOptions();
+        if (options.length > 1) {
           this.step.set('methods');
+        } else if (options[0] === 'wallet') {
+          this.requestWallet();
+        } else {
+          this.step.set('certificate');
         }
       },
       error: (err: unknown) => this.handleLoginError(err)
