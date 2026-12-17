@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [3.4.4] - 2026-12-16
+
+### Fixed
+
+- **EUD-409 — after a deployment the login no longer shows translation keys**: the browser kept `assets/i18n/{lang}.json` for a year, so a person who had already opened the login could get the new screens with the old texts (`login.methods.title` instead of the text). The texts are now asked for as `assets/i18n/{lang}.json?v=<id>`, where `<id>` is a hash of `src/assets/i18n/*.json` that `npm run i18n:generate` writes before every build, test run and `npm start` (not committed); a text file that is not valid JSON stops the build. The files keep their path. The deployment workflows use the `eudistack-devops-workflows` revision that uploads the texts with `Cache-Control: no-cache` and publishes `index.html` after the CloudFront invalidation; the PRO fallback asks for `release_workflow_sha`, the central release workflow revision the release run used.
+
 ## [3.4.3] - 2026-12-15
 
 ### Changed
