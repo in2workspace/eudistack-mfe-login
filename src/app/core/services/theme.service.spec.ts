@@ -671,6 +671,18 @@ describe('ThemeService', () => {
       expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     });
 
+    it.each([
+      ['target="_blank" without rel', 'target="_blank"'],
+      ['rel="opener"', 'target="_blank" rel="opener"'],
+      ['a named target without rel', 'target="win"'],
+      ['a named target with rel="opener"', 'target="win" rel="opener"'],
+    ])('forces rel="noopener noreferrer" on links with %s, so the opened page cannot redirect the login', (_case, attrs) => {
+      const result = service.sanitizeEmbedHtml(`<a href="https://example.com" ${attrs}>Home</a>`);
+      const container = document.createElement('div');
+      container.innerHTML = htmlOf(result);
+      expect(container.querySelector('a')!.getAttribute('rel')).toBe('noopener noreferrer');
+    });
+
     // AC-03 — allow-list: img tag with allowed attributes preserved
     it('AC-03: preserves <img> with allowed src/alt attributes', () => {
       const result = service.sanitizeEmbedHtml('<img src="https://cdn.example.com/logo.png" alt="Logo" />');

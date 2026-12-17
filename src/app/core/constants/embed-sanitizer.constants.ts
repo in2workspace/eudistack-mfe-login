@@ -53,9 +53,9 @@ export const EMBED_ALLOWED_ATTR: string[] = [
 ];
 
 /**
- * Attributes whose value is not a URI. DOMPurify checks the value of every other
- * allowed attribute against EMBED_ALLOWED_URI_REGEXP, so without this list it
- * drops target="_blank" and the link replaces the login page.
+ * Attributes whose value is not a URI. DOMPurify checks every allowed attribute it
+ * does not already know to be a non-URI against EMBED_ALLOWED_URI_REGEXP, so without
+ * this list it drops target="_blank" and the link replaces the login page.
  */
 export const EMBED_URI_SAFE_ATTR: string[] = ['target', 'rel'];
 
