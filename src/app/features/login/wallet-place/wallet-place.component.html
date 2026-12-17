@@ -1,11 +1,11 @@
 <ul class="method-list">
   <li *ngFor="let place of places()">
     <button type="button" class="method-option" (click)="placeChosen.emit(place)">
-      <ion-icon [name]="placeIcons[place]" class="method-icon" aria-hidden="true"></ion-icon>
+      <ion-icon [name]="placeIcons[textOf(place)]" class="method-icon" aria-hidden="true"></ion-icon>
       <span class="method-body">
-        <span class="method-title">{{ 'login.place.' + place + '.title' | translate }}</span>
-        <span class="method-desc">{{ 'login.place.' + place + '.desc' | translate }}</span>
-        <span class="method-desc" *ngIf="place === lastPlace()">{{ 'login.place.' + place + '.last' | translate }}</span>
+        <span class="method-title">{{ 'login.place.' + textOf(place) + '.title' | translate }}</span>
+        <span class="method-desc">{{ 'login.place.' + textOf(place) + '.desc' | translate }}</span>
+        <span class="method-desc" *ngIf="place === lastPlace()">{{ 'login.place.' + textOf(place) + '.last' | translate }}</span>
       </span>
       <span class="method-select">
         {{ 'login.methods.select' | translate }}

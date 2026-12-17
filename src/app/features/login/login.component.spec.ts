@@ -1287,6 +1287,51 @@ describe('LoginComponent', () => {
       expect(fixture.debugElement.query(By.css('qrcode'))).toBeNull();
     });
 
+    describe('by what the user holds, not by the window width', () => {
+      const realMatchMedia = window.matchMedia;
+      const realScreen = Object.getOwnPropertyDescriptor(window, 'screen');
+
+      function holding(touch: boolean, width: number, height: number): void {
+        window.matchMedia = jest.fn((query: string) => ({ matches: touch && query === '(pointer: coarse)' })) as unknown as typeof window.matchMedia;
+        Object.defineProperty(window, 'screen', { value: { width, height }, configurable: true });
+      }
+
+      afterEach(() => {
+        window.matchMedia = realMatchMedia;
+        if (realScreen) {
+          Object.defineProperty(window, 'screen', realScreen);
+        }
+      });
+
+      it('a phone turned sideways does not ask, and offers to open the wallet here', () => {
+        holding(true, 390, 844);
+        withWidth(900);
+        showChoice();
+
+        expect(component.step()).not.toBe('walletPlace');
+        expect(component.sameDeviceFirst()).toBe(true);
+        expect(startWalletMock()).toHaveBeenCalled();
+        expect(fixture.debugElement.query(By.css('app-wallet-place'))).toBeNull();
+      });
+
+      it('a tablet asks, and names this device as a tablet', () => {
+        holding(true, 820, 1180);
+        withWidth(1180);
+        showChoice();
+
+        expect(component.step()).toBe('walletPlace');
+        expect(cardTitles()).toEqual(['login.place.tablet.title', 'login.place.phone.title']);
+      });
+
+      it('a computer asks, and names this device as a computer', () => {
+        holding(false, 1440, 900);
+        withWidth(1440);
+        showChoice();
+
+        expect(cardTitles()).toEqual(['login.place.computer.title', 'login.place.phone.title']);
+      });
+    });
+
     it('puts the last place first with its mark, and still asks', () => {
       window.localStorage.setItem('eudistack.login.walletPlace', 'phone');
       showChoice();

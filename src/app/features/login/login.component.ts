@@ -17,6 +17,7 @@ import { CertificateStepComponent } from './certificate-step/certificate-step.co
 import { CertificateValidatingComponent } from './certificate-validating/certificate-validating.component';
 import { CertificateErrorComponent } from './certificate-error/certificate-error.component';
 import { WalletPlace, WalletPlaceComponent } from './wallet-place/wallet-place.component';
+import { DeviceKind, deviceKind } from '../../core/device/device-kind';
 import { ThemeService } from '../../core/services/theme.service';
 import { TenantService } from '../../core/services/tenant.service';
 import { Theme } from '../../core/models/theme.model';
@@ -130,6 +131,15 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   readonly isMobileLayout = computed(() => this.viewport().width <= MOBILE_MAX_WIDTH_PX);
 
+  /** What the user holds. A phone, also turned sideways, never asks where the wallet is. */
+  readonly device: DeviceKind = deviceKind();
+
+  /**
+   * The wallet opens on this device first, with the QR for another one below, and there is no question of where
+   * it is: on a phone, and in the narrow layout.
+   */
+  readonly sameDeviceFirst = computed(() => this.isMobileLayout() || this.device === 'phone');
+
   readonly contentWidth = computed(() => {
     const { width, height } = this.viewport();
     const fluidWidth = Math.min(width * CONTENT_WIDTH_VW_RATIO, height * CONTENT_WIDTH_VH_RATIO);
@@ -208,7 +218,7 @@ export class LoginComponent implements OnInit, OnDestroy {
 
     if (this.state && !this.authRequest) {
       this.loadMethods();
-    } else if (this.state && !this.isMobileLayout() && this.canOpenWallet) {
+    } else if (this.state && !this.sameDeviceFirst() && this.canOpenWallet) {
       // A client that only offers the wallet: the Verifier sends the request in the address, with no method to
       // choose. The question of where the wallet is comes all the same; without it, this computer has no way in.
       this.chooseMethod('wallet');
@@ -271,7 +281,7 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   chooseMethod(method: LoginMethod): void {
     if (method === 'wallet') {
-      if (this.isMobileLayout()) {
+      if (this.sameDeviceFirst()) {
         this.requestWallet();
       } else {
         this.lastWalletPlace.set(readStoredWalletPlace());

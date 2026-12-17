@@ -52,6 +52,7 @@
         </button>
         <h1 class="signin-title">{{ 'login.place.title' | translate }}</h1>
         <app-wallet-place
+          [device]="device"
           [lastPlace]="lastWalletPlace()"
           (placeChosen)="chooseWalletPlace($event)">
         </app-wallet-place>
@@ -95,7 +96,7 @@
           <span>{{ 'login.changeMethod' | translate }}</span>
         </button>
 
-        <button type="button" class="change-method" *ngIf="!isMobileLayout()" (click)="changeWalletPlace()">
+        <button type="button" class="change-method" *ngIf="!sameDeviceFirst()" (click)="changeWalletPlace()">
           <ion-icon name="chevron-back-outline" aria-hidden="true"></ion-icon>
           <span>{{ 'login.place.change' | translate }}</span>
         </button>
@@ -186,14 +187,14 @@
 
         <!-- Primary CTA: open the digital wallet on this device -->
         <button class="wallet-cta"
-                *ngIf="isMobileLayout() && canOpenWallet"
+                *ngIf="sameDeviceFirst() && canOpenWallet"
                 [disabled]="openingWallet()"
                 [attr.aria-label]="'login.wallet.cta' | translate"
                 (click)="openWallet()">
           <span>{{ 'login.wallet.cta' | translate }}</span>
           <ion-icon name="open-outline" aria-hidden="true"></ion-icon>
         </button>
-        <p class="wallet-hint" *ngIf="isMobileLayout() && canOpenWallet">{{ 'login.wallet.hint' | translate }}</p>
+        <p class="wallet-hint" *ngIf="sameDeviceFirst() && canOpenWallet">{{ 'login.wallet.hint' | translate }}</p>
 
         <ng-container *ngTemplateOutlet="supportCard"></ng-container>
       </ng-container>
