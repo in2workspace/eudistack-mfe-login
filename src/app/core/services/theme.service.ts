@@ -11,6 +11,7 @@ import {
   EMBED_ALLOWED_TAGS,
   EMBED_ALLOWED_ATTR,
   EMBED_ALLOWED_URI_REGEXP,
+  EMBED_URI_SAFE_ATTR,
 } from '../constants/embed-sanitizer.constants';
 
 /**
@@ -92,6 +93,17 @@ const SEMANTIC_DEFAULTS: Record<string, string> = {
   '--shadow-lg': '0 10px 15px rgba(0,0,0,0.1)',
 };
 
+/**
+ * Forces rel on every element with target, whatever the tenant wrote: with rel="opener",
+ * or a named target without rel, the opened page could redirect the login tab through
+ * window.opener. Registered once here because DOMPurify hooks are global and accumulate.
+ */
+DOMPurify.addHook('afterSanitizeAttributes', node => {
+  if (node.hasAttribute('target')) {
+    node.setAttribute('rel', 'noopener noreferrer');
+  }
+});
+
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private theme$ = new BehaviorSubject<Theme | null>(null);
@@ -166,6 +178,7 @@ export class ThemeService {
       ALLOWED_TAGS: EMBED_ALLOWED_TAGS,
       ALLOWED_ATTR: EMBED_ALLOWED_ATTR,
       ALLOWED_URI_REGEXP: EMBED_ALLOWED_URI_REGEXP,
+      ADD_URI_SAFE_ATTR: EMBED_URI_SAFE_ATTR,
     });
     if (!clean.trim()) return null;
     const theme = this.theme$.value;

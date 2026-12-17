@@ -53,6 +53,13 @@ export const EMBED_ALLOWED_ATTR: string[] = [
 ];
 
 /**
+ * Attributes whose value is not a URI. DOMPurify checks every allowed attribute it
+ * does not already know to be a non-URI against EMBED_ALLOWED_URI_REGEXP, so without
+ * this list it drops target="_blank" and the link replaces the login page.
+ */
+export const EMBED_URI_SAFE_ATTR: string[] = ['target', 'rel'];
+
+/**
  * https: URIs, same-origin /assets/ paths, and {template} placeholders are
  * permitted in href / src attributes. Placeholders are resolved after
  * sanitization so DOMPurify never sees the runtime asset path.

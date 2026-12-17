@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Tenant header and footer links open in a new tab**: the sanitizer removed `target` and `rel` from the links of `headerEmbedCode` and `footerEmbedCode`, so they opened over the login page and the login in progress was lost. Every link with `target` now gets `rel="noopener noreferrer"`, whatever the theme says, so the opened page cannot redirect the login tab.
+
 ## [3.4.3] - 2026-12-15
 
 ### Changed
