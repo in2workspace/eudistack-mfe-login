@@ -14,14 +14,12 @@ import { LoginMethod, LoginMethodsService } from '../../core/services/login-meth
 import {
   CertificateChannel,
   CertificateLoginReason,
-  CertificateLoginService,
-  CertificateLoginSuccess
+  CertificateLoginService
 } from '../../core/services/certificate-login.service';
 import { LoginOption, MethodSelectionComponent } from './method-selection/method-selection.component';
 import { CertificateStepComponent } from './certificate-step/certificate-step.component';
 import { CertificateValidatingComponent } from './certificate-validating/certificate-validating.component';
 import { CertificateNotCompletedComponent } from './certificate-not-completed/certificate-not-completed.component';
-import { CertificateSignedInComponent } from './certificate-signed-in/certificate-signed-in.component';
 import { CertificateErrorComponent } from './certificate-error/certificate-error.component';
 import { ThemeService } from '../../core/services/theme.service';
 import { TenantService } from '../../core/services/tenant.service';
@@ -47,7 +45,6 @@ export type LoginStep =
   | 'certificate'
   | 'validating'
   | 'not-completed'
-  | 'signed-in'
   | 'expired'
   | 'error';
 
@@ -76,7 +73,6 @@ function validationErrorMessage(err: unknown): string {
     CertificateStepComponent,
     CertificateValidatingComponent,
     CertificateNotCompletedComponent,
-    CertificateSignedInComponent,
     CertificateErrorComponent
   ],
   templateUrl: './login.component.html',
@@ -105,7 +101,6 @@ export class LoginComponent implements OnInit, OnDestroy {
   );
   readonly hasOtherMethods = computed(() => this.methodOptions().length > 1);
   readonly certificateChannel = signal<CertificateChannel>('standard');
-  readonly certificateSignedIn = signal<CertificateLoginSuccess | null>(null);
   readonly levelNoticeKey = computed(() => LEVEL_NOTICES[this.essentialLevel() ?? ''] ?? null);
   readonly certificateErrorReason = signal<CertificateLoginReason | null>(null);
   readonly returnUnavailable = signal(false);
@@ -247,7 +242,6 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.leaveWalletStep();
     this.certificateSub?.unsubscribe();
     this.certificateErrorReason.set(null);
-    this.certificateSignedIn.set(null);
     this.returnUnavailable.set(false);
     this.step.set('methods');
   }
@@ -257,27 +251,12 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.certificateChannel.set(channel);
     this.step.set('validating');
     this.certificateSub = this.certificateLoginService.login(this.state, channel).subscribe(result => {
-      if (!('redirectUri' in result)) {
-        this.showCertificateFailure(result.reason);
-      } else if (result.displayName) {
-        this.certificateSignedIn.set(result);
-        this.step.set('signed-in');
-      } else {
+      if ('redirectUri' in result) {
         window.location.href = result.redirectUri;
+      } else {
+        this.showCertificateFailure(result.reason);
       }
     });
-  }
-
-  continueToApplication(): void {
-    const signedIn = this.certificateSignedIn();
-    if (signedIn) {
-      window.location.href = signedIn.redirectUri;
-    }
-  }
-
-  notMe(): void {
-    this.certificateSignedIn.set(null);
-    this.step.set(this.hasOtherMethods() ? 'methods' : 'certificate');
   }
 
   backToApplication(): void {

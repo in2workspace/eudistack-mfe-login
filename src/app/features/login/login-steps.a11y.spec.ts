@@ -8,7 +8,6 @@ import { CertificateErrorComponent } from './certificate-error/certificate-error
 import { CertificateStepComponent } from './certificate-step/certificate-step.component';
 import { CertificateValidatingComponent } from './certificate-validating/certificate-validating.component';
 import { CertificateNotCompletedComponent } from './certificate-not-completed/certificate-not-completed.component';
-import { CertificateSignedInComponent } from './certificate-signed-in/certificate-signed-in.component';
 import { MethodSelectionComponent } from './method-selection/method-selection.component';
 
 expect.extend(toHaveNoViolations);
@@ -58,12 +57,6 @@ describe('Accessibility of the login steps', () => {
 
   it.each(['standard', 'dnie'])('identification not completed from the %s option', async (channel) => {
     const fixture = await render(CertificateNotCompletedComponent, { channel, offersOtherChannel: true });
-
-    expect(await axe(fixture.nativeElement, COMPONENT_RULES)).toHaveNoViolations();
-  });
-
-  it.each(['dnie', undefined])('signed in, with the kind of certificate %s', async (certificateKind) => {
-    const fixture = await render(CertificateSignedInComponent, { displayName: 'Ana García', certificateKind });
 
     expect(await axe(fixture.nativeElement, COMPONENT_RULES)).toHaveNoViolations();
   });

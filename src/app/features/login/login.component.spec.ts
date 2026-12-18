@@ -888,66 +888,18 @@ describe('LoginComponent', () => {
     });
 
     describe('signed in', () => {
-      function signIn(result: Record<string, unknown> = { redirectUri: REDIRECT, displayName: 'Ana García', certificateKind: 'dnie' }) {
+      it.each([
+        ['', { redirectUri: REDIRECT }],
+        [' even when the Verifier says who signed in', { redirectUri: REDIRECT, displayName: 'Ana García', certificateKind: 'dnie' }],
+      ])('goes straight to the application with the code%s', (_, result) => {
         mockLocation();
         showSelection();
         loginMock().mockReturnValue(of(result));
+
         chooseOption('dnie');
-      }
-
-      it('says who signed in, and with which certificate, before going to the application', () => {
-        signIn();
-
-        expect(component.step()).toBe('signed-in');
-        expect(query('app-certificate-signed-in h1').nativeElement.textContent).toContain('login.certificate.signedIn.title');
-        expect(window.location.href).toBe('');
-      });
-
-      it('says only who signed in when the kind of certificate is unknown', () => {
-        signIn({ redirectUri: REDIRECT, displayName: 'Ana García' });
-
-        expect(query('app-certificate-signed-in h1').nativeElement.textContent)
-          .toContain('login.certificate.signedIn.titleWithoutKind');
-      });
-
-      it('goes straight to the application with the code when the Verifier does not say who signed in', () => {
-        signIn({ redirectUri: REDIRECT });
 
         expect(window.location.href).toBe(REDIRECT);
-      });
-
-      it('goes to the application with the code on «Continuar»', () => {
-        signIn();
-
-        click('app-certificate-signed-in .continue');
-
-        expect(window.location.href).toBe(REDIRECT);
-      });
-
-      it('returns to the method selection without going to the application on «No soy yo»', () => {
-        signIn();
-
-        click('app-certificate-signed-in .not-me');
-
-        expect(window.location.href).toBe('');
-        expect(component.step()).toBe('methods');
-        expect(component.certificateSignedIn()).toBeNull();
-        expect(query('app-method-selection')).toBeTruthy();
-      });
-
-      it('returns to the certificate step on «No soy yo» when the certificate is the only method', () => {
-        mockLocation();
-        useCertificate(of({ redirectUri: REDIRECT, displayName: 'Ana García' }), ['x509']);
-
-        click('app-certificate-signed-in .not-me');
-
-        expect(component.step()).toBe('certificate');
-      });
-
-      it('focuses the title', () => {
-        signIn();
-
-        expect(document.activeElement).toBe(query('app-certificate-signed-in h1').nativeElement);
+        expect(component.step()).toBe('validating');
       });
     });
 

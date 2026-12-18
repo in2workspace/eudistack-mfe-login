@@ -63,14 +63,6 @@
         (exit)="backToApplication()">
       </app-certificate-not-completed>
 
-      <app-certificate-signed-in
-        *ngIf="step() === 'signed-in' && certificateSignedIn() as signedIn"
-        [displayName]="signedIn.displayName ?? ''"
-        [certificateKind]="signedIn.certificateKind"
-        (continued)="continueToApplication()"
-        (notMe)="notMe()">
-      </app-certificate-signed-in>
-
       <app-certificate-error
         *ngIf="step() === 'error' && certificateErrorReason() as reason"
         [reason]="reason"

@@ -21,14 +21,8 @@ export type CertificateLoginReason = typeof CERTIFICATE_LOGIN_REASONS[number];
 
 export type CertificateChannel = 'standard' | 'dnie';
 
-export const CERTIFICATE_KINDS = ['dnie', 'personal', 'entity_linked'] as const;
-
-export type CertificateKind = typeof CERTIFICATE_KINDS[number];
-
 export interface CertificateLoginSuccess {
   redirectUri: string;
-  displayName?: string;
-  certificateKind?: CertificateKind;
 }
 
 export type CertificateLoginResult =
@@ -82,7 +76,7 @@ export class CertificateLoginService {
 
     const body = await response.json().catch(() => null);
     if (response.ok && typeof body?.redirect_uri === 'string') {
-      return this.toSuccess(body);
+      return { redirectUri: body.redirect_uri };
     }
     return { reason: this.toReason(body?.type, response.status) };
   }
@@ -101,19 +95,6 @@ export class CertificateLoginService {
     }
     const legacy = environment.legacy_cert_base_url ?? '';
     return legacy.includes(UNSUBSTITUTED_VARIABLE) ? '' : legacy.trim();
-  }
-
-  private toSuccess(body: Record<string, unknown>): CertificateLoginSuccess {
-    const success: CertificateLoginSuccess = { redirectUri: body['redirect_uri'] as string };
-    const displayName = typeof body['display_name'] === 'string' ? body['display_name'].trim() : '';
-    if (displayName) {
-      success.displayName = displayName;
-    }
-    const kind = CERTIFICATE_KINDS.find(known => known === body['certificate_kind']);
-    if (kind) {
-      success.certificateKind = kind;
-    }
-    return success;
   }
 
   private toReason(type: unknown, status: number): CertificateLoginReason {

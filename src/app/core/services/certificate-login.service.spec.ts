@@ -123,32 +123,16 @@ describe('CertificateLoginService', () => {
     expect(result).toEqual({ redirectUri: 'https://portal.example.com/cb?code=c1&state=s1' });
   });
 
-  it('should emit who signed in and with which kind of certificate when the Verifier says so', async () => {
+  it('should emit only the redirect URI, without the name or the kind of certificate the Verifier may add', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, {
       redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1',
-      display_name: ' Ana García ',
+      display_name: 'Ana García',
       certificate_kind: 'dnie',
     }));
 
     const result = await firstValueFrom(service.login('s1'));
 
-    expect(result).toEqual({
-      redirectUri: 'https://portal.example.com/cb?code=c1&state=s1',
-      displayName: 'Ana García',
-      certificateKind: 'dnie',
-    });
-  });
-
-  it.each([
-    ['an unknown kind of certificate', { display_name: 'Ana García', certificate_kind: 'other' }, { displayName: 'Ana García' }],
-    ['a blank name', { display_name: '  ', certificate_kind: 'personal' }, { certificateKind: 'personal' }],
-    ['a name that is not text', { display_name: 42 }, {}],
-  ])('should leave out %s', async (_, fields, expected) => {
-    fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1', ...fields }));
-
-    const result = await firstValueFrom(service.login('s1'));
-
-    expect(result).toEqual({ redirectUri: 'https://portal.example.com/cb?code=c1&state=s1', ...expected });
+    expect(result).toEqual({ redirectUri: 'https://portal.example.com/cb?code=c1&state=s1' });
   });
 
   it.each([
