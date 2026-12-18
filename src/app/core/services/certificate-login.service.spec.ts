@@ -28,21 +28,45 @@ describe('CertificateLoginService', () => {
     environment.legacy_cert_base_url = originalLegacyBaseUrl;
   });
 
-  it('should POST the state and the tenant to the certificate address of the tenant with CORS and credentials', async () => {
+  it('should POST the state as a form and the tenant in the query, with CORS and credentials', async () => {
     environment.cert_base_url = 'https://{tenant}-cert.stg.eudistack.net/verifier/';
     fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
 
     await firstValueFrom(service.login('s1'));
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe('https://cgcom-cert.stg.eudistack.net/verifier/api/login/certificate');
-    expect(init).toEqual(expect.objectContaining({
-      method: 'POST',
-      mode: 'cors',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', 'X-Tenant': 'cgcom' },
-      body: JSON.stringify({ state: 's1' }),
-    }));
+    expect(url).toBe('https://cgcom-cert.stg.eudistack.net/verifier/api/login/certificate?tenant=cgcom');
+    expect(init).toEqual(expect.objectContaining({ method: 'POST', mode: 'cors', credentials: 'include' }));
+    expect(init.body).toBeInstanceOf(URLSearchParams);
+    expect(init.body.toString()).toBe('state=s1');
+  });
+
+  it('should send a CORS simple request, so the browser asks for the certificate on a single connection', async () => {
+    environment.cert_base_url = 'https://secure.stg.eudistack.net/verifier';
+    environment.legacy_cert_base_url = 'https://secure-d.stg.eudistack.net/verifier';
+    fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
+
+    await firstValueFrom(service.login('s1', 'dnie'));
+    await firstValueFrom(service.login('s1', 'standard'));
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init.headers).toBeUndefined();
+      expect(init.body).toBeInstanceOf(URLSearchParams);
+    }
+  });
+
+  it('should encode the tenant in the query', async () => {
+    environment.cert_base_url = 'https://secure.stg.eudistack.net/verifier';
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: TenantService, useValue: { tenant: () => 'a&b=c' } }]
+    });
+    fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
+
+    await firstValueFrom(TestBed.inject(CertificateLoginService).login('s1'));
+
+    expect(fetchMock.mock.calls[0][0]).toBe('https://secure.stg.eudistack.net/verifier/api/login/certificate?tenant=a%26b%3Dc');
   });
 
   it('should POST to the DNIe address of the tenant when the DNIe channel is chosen', async () => {
@@ -52,7 +76,7 @@ describe('CertificateLoginService', () => {
 
     await firstValueFrom(service.login('s1', 'dnie'));
 
-    expect(fetchMock.mock.calls[0][0]).toBe('https://cgcom-d.stg.eudistack.net/verifier/api/login/certificate');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://cgcom-d.stg.eudistack.net/verifier/api/login/certificate?tenant=cgcom');
   });
 
   it('should POST to the usual address when no channel is given', async () => {
@@ -62,7 +86,7 @@ describe('CertificateLoginService', () => {
 
     await firstValueFrom(service.login('s1'));
 
-    expect(fetchMock.mock.calls[0][0]).toBe('https://secure.stg.eudistack.net/verifier/api/login/certificate');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://secure.stg.eudistack.net/verifier/api/login/certificate?tenant=cgcom');
   });
 
   it('should offer the DNIe when its address is configured', () => {
@@ -207,7 +231,7 @@ describe('CertificateLoginService', () => {
 
     await firstValueFrom(service.login('s1'));
 
-    expect(fetchMock.mock.calls[0][0]).toBe('https://cgcom-cert.stg.eudistack.net/verifier/api/login/certificate');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://cgcom-cert.stg.eudistack.net/verifier/api/login/certificate?tenant=cgcom');
   });
 
   it('should emit the error when the call cannot be prepared', async () => {

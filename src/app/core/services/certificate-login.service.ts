@@ -68,12 +68,12 @@ export class CertificateLoginService {
 
     let response: Response;
     try {
-      response = await fetch(`${baseUrl}/api/login/certificate`, {
+      const tenant = encodeURIComponent(this.tenantService.tenant());
+      response = await fetch(`${baseUrl}/api/login/certificate?tenant=${tenant}`, {
         method: 'POST',
         mode: 'cors',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json', 'X-Tenant': this.tenantService.tenant() },
-        body: JSON.stringify({ state }),
+        body: new URLSearchParams({ state }),
         signal,
       });
     } catch {
