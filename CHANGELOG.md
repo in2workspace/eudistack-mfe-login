@@ -13,6 +13,16 @@
 - **Plain language in the login texts (language review of the DoctorID journey)**: es, ca and en texts of the method choice, the wallet QR, the certificate step and the errors. One word for one thing: "cartera digital" then "cartera" (no "Wallet Digital" or "EUDI Wallet"), "acreditación" instead of "credencial" and "atestación", "código QR" for the code that is scanned, "comprobar" instead of "verificar". The method choice no longer shows the security level notice (`login.methods.levelNotice.*` keys, the `levelNoticeKey` input and its style are removed). Texts only; no new styles.
 - **Wallet code expiry (UX review CGCOM, point 2)**: when the wallet QR expires the login is no longer aborted and the user is not sent back to the application after 3 seconds. The page shows "El código ha caducado." with "Generar un código nuevo" (a new wallet code for the same login) and "Cambiar de método". A login that is already gone answers the new code with 404 and goes to the expired screen as before. Texts in es, ca and en (`login.walletCodeExpired`, `login.newWalletCode`).
 
+## [3.4.3] - 2026-12-15
+
+### Changed
+
+- **EUD-402 — the `certificate_not_natural_person` message no longer mentions representatives**: it says the certificate belongs to an entity or is a seal, not a person, in es, en and ca.
+
+### Added
+
+- **EUD-402 — new reason `certificate_representative`**: the Verifier rejects representative certificates with its own code, and the login shows that the certificate is for acting on behalf of an entity and asks for the personal certificate, without representation, in es, en and ca.
+
 ## [3.4.2] - 2026-12-01
 
 ### Added
