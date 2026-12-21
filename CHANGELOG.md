@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [3.4.4] - 2026-12-21
+
 ### Added
 
 - **EUD-414 — DNIe or chip card**: when `LEGACY_CERT_BASE_URL` is set, the method selection offers «Certificate on this computer» and «DNIe or chip card» next to the wallet, with a note about the certificate window; the DNIe calls the compatible address (TLS 1.2 only). Without it, or left as `${LEGACY_CERT_BASE_URL}`, nothing changes.
