@@ -4,13 +4,24 @@
 </button>
 
 <h1 class="step-title">{{ 'login.certificate.title' | translate }}</h1>
-<p class="step-text">{{ 'login.certificate.description' | translate }}</p>
 
-<div class="step-actions">
-  <button type="button" class="back-to-application" (click)="backToApplication.emit()">
-    {{ 'login.backToApplication' | translate }}
-  </button>
-  <button type="button" class="primary-action" (click)="confirmed.emit()">
-    {{ 'login.certificate.continue' | translate }}
-  </button>
-</div>
+<ul class="certificate-options">
+  <li>
+    <button type="button" class="certificate-option option-standard" aria-describedby="certificate-standard-desc"
+            (click)="chosen.emit('standard')">
+      <ion-icon name="desktop-outline" class="option-icon" aria-hidden="true"></ion-icon>
+      <span class="option-title">{{ 'login.certificate.standard.title' | translate }}</span>
+      <ion-icon name="chevron-forward-outline" class="option-chevron" aria-hidden="true"></ion-icon>
+    </button>
+    <p class="option-desc" id="certificate-standard-desc">{{ 'login.certificate.standard.desc' | translate }}</p>
+  </li>
+</ul>
+
+<p class="window-note">
+  <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+  <span>{{ 'login.certificate.windowNote' | translate }}</span>
+</p>
+
+<button type="button" class="back-to-application" (click)="backToApplication.emit()">
+  {{ 'login.backToApplication' | translate }}
+</button>
