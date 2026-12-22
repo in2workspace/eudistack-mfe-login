@@ -208,7 +208,7 @@ describe('LoginComponent', () => {
 
       expect(component.step()).toBe('walletPlace');
       expect(TestBed.inject(LoginMethodsService).getMethods).not.toHaveBeenCalled();
-      expect(fixture.debugElement.queryAll(By.css('app-wallet-place button')).length).toBe(2);
+      expect(fixture.debugElement.queryAll(By.css('app-wallet-place button'))).toHaveLength(2);
 
       component.chooseWalletPlace('computer');
       expect(sameDeviceMock()).toHaveBeenCalledWith('s123');
@@ -1315,7 +1315,7 @@ describe('LoginComponent', () => {
 
       expect(component.step()).toBe('walletPlace');
       const cards = fixture.debugElement.queryAll(By.css('app-wallet-place button.method-option'));
-      expect(cards.length).toBe(2);
+      expect(cards).toHaveLength(2);
       expect(cardTitles()).toEqual(['login.place.computer.title', 'login.place.phone.title']);
       expect(fixture.nativeElement.textContent).not.toContain('login.place.computer.last');
       expect(startWalletMock()).not.toHaveBeenCalled();
