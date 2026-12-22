@@ -7,7 +7,7 @@ import { SafeHtml } from '@angular/platform-browser';
 import { QRCodeComponent } from 'angularx-qrcode';
 import { TranslateModule } from '@ngx-translate/core';
 import { forkJoin, fromEvent, Observable, Subscription, timer } from 'rxjs';
-import { debounceTime, map, tap } from 'rxjs/operators';
+import { debounceTime, filter, map, tap } from 'rxjs/operators';
 import { SSE_VALIDATION_CODE, SseService, SseValidationError } from '../../core/services/sse.service';
 import { LoginSessionService } from '../../core/services/login-session.service';
 import { LoginMethod, LoginMethodsService } from '../../core/services/login-methods.service';
@@ -112,7 +112,6 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   readonly step = signal<LoginStep>('wallet');
   readonly methods = signal<LoginMethod[]>([]);
-  readonly essentialLevel = signal<string | null>(null);
   readonly hasOtherMethods = computed(() => this.methods().length > 1);
   readonly certificateErrorReason = signal<CertificateLoginReason | null>(null);
   readonly returnUnavailable = signal(false);
@@ -204,7 +203,11 @@ export class LoginComponent implements OnInit, OnDestroy {
     private route: ActivatedRoute,
     private sseService: SseService,
     private themeService: ThemeService
-  ) {}
+  ) {
+    fromEvent<PageTransitionEvent>(window, 'pageshow')
+      .pipe(filter(event => event.persisted), takeUntilDestroyed())
+      .subscribe(() => this.resumeAfterWallet());
+  }
 
   ngOnInit(): void {
     this.authRequest = this.route.snapshot.queryParamMap.get('authRequest') ?? '';
@@ -281,6 +284,14 @@ export class LoginComponent implements OnInit, OnDestroy {
         this.handleLoginError(err, SAME_DEVICE_ERROR_MESSAGES);
       }
     });
+  }
+
+  private resumeAfterWallet(): void {
+    if (!this.openingWallet()) return;
+    this.openingWallet.set(false);
+    if (this.step() === 'loading') {
+      this.step.set('walletPlace');
+    }
   }
 
   chooseMethod(method: LoginMethod): void {
@@ -415,13 +426,12 @@ export class LoginComponent implements OnInit, OnDestroy {
   private loadMethods(): void {
     this.step.set('loading');
     this.methodsSub = this.loginMethodsService.getMethods(this.state).subscribe({
-      next: ({ methods, essential_level }) => {
+      next: ({ methods }) => {
         if (methods.length === 0) {
           this.showError('login.error');
           return;
         }
         this.methods.set(methods);
-        this.essentialLevel.set(essential_level ?? null);
         if (methods.length === 1) {
           if (methods[0] === 'x509') {
             // The only method: its step is the first screen, so the browser does not ask with no context.

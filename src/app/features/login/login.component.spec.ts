@@ -260,7 +260,6 @@ describe('LoginComponent', () => {
 
       expect(component.step()).toBe('methods');
       expect(component.methods()).toEqual(['x509', 'wallet']);
-      expect(component.essentialLevel()).toBeNull();
     });
 
     it('offers a way out on the method selection for someone who cannot sign in', () => {
@@ -271,16 +270,6 @@ describe('LoginComponent', () => {
       const card = fixture.debugElement.query(By.css('.support-card'));
       expect(card.query(By.css('.support-question')).nativeElement.textContent.trim()).toBe('login.support.cantSignIn');
       expect(card.query(By.css('.support-link')).attributes['href']).toBe('https://help.example.org');
-    });
-
-    it('keeps the essential level the application requires', () => {
-      createComponent(
-        { state: 's123' }, {},
-        of({ methods: ['x509', 'wallet'], essential_level: 'http://eidas.europa.eu/LoA/high' })
-      );
-      fixture.detectChanges();
-
-      expect(component.essentialLevel()).toBe('http://eidas.europa.eu/LoA/high');
     });
 
     it('goes straight to the certificate when it is the only method', () => {
@@ -1246,6 +1235,52 @@ describe('LoginComponent', () => {
       component.openWallet();
 
       expect(component.errorMessage).toBe('login.error');
+    });
+
+    describe('back with the browser after the wallet opened', () => {
+      function pageShow(persisted: boolean): void {
+        const event = new Event('pageshow') as PageTransitionEvent;
+        Object.defineProperty(event, 'persisted', { value: persisted });
+        window.dispatchEvent(event);
+      }
+
+      it('the same-device button works again when the page comes back from the cache', () => {
+        createComponent({ authRequest: 'openid4vp://qr', state: 's123' });
+        sameDeviceMock().mockReturnValue(of({ authRequest: REQUEST, expires_in: 95 }));
+        fixture.detectChanges();
+        component.openWallet();
+
+        pageShow(true);
+        component.openWallet();
+
+        expect(component.openingWallet()).toBe(true);
+        expect(sameDeviceMock()).toHaveBeenCalledTimes(2);
+      });
+
+      it('"on this computer" goes back to the question instead of the loading screen', () => {
+        createComponent({ state: 's123' }, {}, of({ methods: ['x509', 'wallet'] }));
+        sameDeviceMock().mockReturnValue(of({ authRequest: REQUEST, expires_in: 95 }));
+        fixture.detectChanges();
+        component.chooseMethod('wallet');
+        component.chooseWalletPlace('computer');
+        expect(component.step()).toBe('loading');
+
+        pageShow(true);
+
+        expect(component.openingWallet()).toBe(false);
+        expect(component.step()).toBe('walletPlace');
+      });
+
+      it('a normal page load changes nothing', () => {
+        createComponent({ authRequest: 'openid4vp://qr', state: 's123' });
+        sameDeviceMock().mockReturnValue(of({ authRequest: REQUEST, expires_in: 95 }));
+        fixture.detectChanges();
+        component.openWallet();
+
+        pageShow(false);
+
+        expect(component.openingWallet()).toBe(true);
+      });
     });
   });
 
