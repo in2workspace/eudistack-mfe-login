@@ -218,7 +218,7 @@ export class LoginComponent implements OnInit, OnDestroy {
 
     if (this.state && !this.authRequest) {
       this.loadMethods();
-    } else if (this.state && !this.sameDeviceFirst() && this.canOpenWallet) {
+    } else if (this.state && this.asksWalletPlace) {
       // A client that only offers the wallet: the Verifier sends the request in the address, with no method to
       // choose. The question of where the wallet is comes all the same; without it, this computer has no way in.
       this.chooseMethod('wallet');
@@ -258,6 +258,10 @@ export class LoginComponent implements OnInit, OnDestroy {
     return this.walletBase() !== null;
   }
 
+  get asksWalletPlace(): boolean {
+    return !this.sameDeviceFirst() && this.canOpenWallet;
+  }
+
   /**
    * Opens the wallet on this device, in THIS tab. It asks the Verifier for a same-device
    * request (with the login cookie), builds the wallet address with it and navigates.
@@ -281,11 +285,11 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   chooseMethod(method: LoginMethod): void {
     if (method === 'wallet') {
-      if (this.sameDeviceFirst()) {
-        this.requestWallet();
-      } else {
+      if (this.asksWalletPlace) {
         this.lastWalletPlace.set(readStoredWalletPlace());
         this.step.set('walletPlace');
+      } else {
+        this.requestWallet();
       }
     } else {
       // The doctor has just chosen the certificate: the browser asks for it at once. The certificate step stays

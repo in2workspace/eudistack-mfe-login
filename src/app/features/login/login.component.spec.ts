@@ -357,7 +357,7 @@ describe('LoginComponent', () => {
 
     function mockLocation() {
       Object.defineProperty(window, 'location', {
-        value: { href: '' },
+        value: { href: '', origin: 'http://localhost' },
         writable: true,
         configurable: true
       });
@@ -1286,6 +1286,42 @@ describe('LoginComponent', () => {
       expect(startWalletMock()).not.toHaveBeenCalled();
       expect(sameDeviceMock()).not.toHaveBeenCalled();
       expect(fixture.debugElement.query(By.css('qrcode'))).toBeNull();
+    });
+
+    describe('on a custom domain with no usable wallet address', () => {
+      function chooseWalletWithout(wallet: string | undefined) {
+        const env = { issuer: '', verifier: '', wallet } as CustomDomainEnv;
+        createComponent({ state: 's123' }, { isCanonical: false, resolvedEnv: env }, of({ methods: ['x509', 'wallet'] }));
+        fixture.detectChanges();
+        startWalletMock().mockReturnValue(of({ authRequest: REQUEST, expires_in: 120 }));
+        component.chooseMethod('wallet');
+        fixture.detectChanges();
+      }
+
+      it('skips the question and shows the QR with the openid4vp:// request', () => {
+        chooseWalletWithout(undefined);
+
+        expect(component.step()).toBe('wallet');
+        expect(startWalletMock()).toHaveBeenCalledWith('s123');
+        expect(sameDeviceMock()).not.toHaveBeenCalled();
+        expect(fixture.debugElement.query(By.css('qrcode')).componentInstance.qrdata).toBe(REQUEST);
+        component.ngOnDestroy();
+      });
+
+      it('also skips it when the address is not https', () => {
+        chooseWalletWithout('http://wallet.example.com');
+
+        expect(component.step()).toBe('wallet');
+        expect(fixture.debugElement.query(By.css('qrcode')).componentInstance.qrdata).toBe(REQUEST);
+        component.ngOnDestroy();
+      });
+
+      it('offers no way back to the question', () => {
+        chooseWalletWithout(undefined);
+
+        expect(fixture.nativeElement.textContent).not.toContain('login.place.change');
+        component.ngOnDestroy();
+      });
     });
 
     describe('by what the user holds, not by the window width', () => {

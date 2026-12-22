@@ -96,7 +96,7 @@
           <span>{{ 'login.changeMethod' | translate }}</span>
         </button>
 
-        <button type="button" class="change-method" *ngIf="!sameDeviceFirst()" (click)="changeWalletPlace()">
+        <button type="button" class="change-method" *ngIf="asksWalletPlace" (click)="changeWalletPlace()">
           <ion-icon name="chevron-back-outline" aria-hidden="true"></ion-icon>
           <span>{{ 'login.place.change' | translate }}</span>
         </button>
