@@ -13,6 +13,12 @@
 - **Plain language in the login texts (language review of the DoctorID journey)**: es, ca and en texts of the method choice, the wallet QR, the certificate step and the errors. One word for one thing: "cartera digital" then "cartera" (no "Wallet Digital" or "EUDI Wallet"), "acreditación" instead of "credencial" and "atestación", "código QR" for the code that is scanned, "comprobar" instead of "verificar". The method choice no longer shows the security level notice (`login.methods.levelNotice.*` keys, the `levelNoticeKey` input and its style are removed). Texts only; no new styles.
 - **Wallet code expiry (UX review CGCOM, point 2)**: when the wallet QR expires the login is no longer aborted and the user is not sent back to the application after 3 seconds. The page shows "El código ha caducado." with "Generar un código nuevo" (a new wallet code for the same login) and "Cambiar de método". A login that is already gone answers the new code with 404 and goes to the expired screen as before. Texts in es, ca and en (`login.walletCodeExpired`, `login.newWalletCode`).
 
+## [3.4.4] - 2026-12-16
+
+### Fixed
+
+- **EUD-409 — after a deployment the login no longer shows translation keys**: the browser kept `assets/i18n/{lang}.json` for a year, so a person who had already opened the login could get the new screens with the old texts (`login.methods.title` instead of the text). The texts are now asked for as `assets/i18n/{lang}.json?v=<id>`, where `<id>` is a hash of `src/assets/i18n/*.json` that `npm run i18n:generate` writes before every build, test run and `npm start` (not committed); a text file that is not valid JSON stops the build. The files keep their path. The deployment workflows use the `eudistack-devops-workflows` revision that uploads the texts with `Cache-Control: no-cache` and publishes `index.html` after the CloudFront invalidation; the PRO fallback asks for `release_workflow_sha`, the central release workflow revision the release run used.
+
 ## [3.4.3] - 2026-12-15
 
 ### Changed

@@ -82,6 +82,10 @@ Runtime configuration is injected via `assets/env.js`, generated from `assets/en
 
 Theming is loaded at runtime from `assets/theme.json` (colors, logos, favicon, tenant domain).
 
+### Texts
+
+The texts are `src/assets/i18n/{lang}.json`. Before every build, test run and `npm start`, `npm run i18n:generate` writes a hash of them to `src/app/core/i18n/generated/i18n-version.ts` (not committed), and the app asks for `assets/i18n/{lang}.json?v=<hash>`: after a deployment with other texts the browser asks for them again (EUD-409). The deployment uploads `assets/i18n/` with `Cache-Control: no-cache`.
+
 ## CI/CD
 
 | Workflow | Trigger | Description |
