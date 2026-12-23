@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [3.5.1] - 2026-12-23
+
+### Fixed
+
+- **EUD-417 — going back from the application no longer lands on a finished login**: every exit from the login towards the application (certificate, wallet, cancellation and expiry of the login) now replaces the login page in the browser history, so Back goes to the page the person was on before it, instead of an expired session with no way out. Opening the wallet on this computer keeps the login in history, so Back from the wallet returns to it.
+
 ## [3.5.0] - 2026-12-22
 
 ### Changed (hotfix/cgcom-ux-improvements, pending client approval)

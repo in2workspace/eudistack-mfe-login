@@ -340,7 +340,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.step.set('validating');
     this.certificateSub = this.certificateLoginService.login(this.state).subscribe(result => {
       if ('redirectUri' in result) {
-        window.location.href = result.redirectUri;
+        this.leaveLoginTo(result.redirectUri);
       } else {
         this.certificateErrorReason.set(result.reason);
         this.step.set('error');
@@ -355,7 +355,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.aborting = true;
     this.loginSessionService.abort(this.state).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(returnUrl => {
       if (returnUrl) {
-        window.location.href = returnUrl;
+        this.leaveLoginTo(returnUrl);
         return;
       }
       this.aborting = false;
@@ -410,9 +410,19 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.step.set('expired');
     this.timerSub = this.resolveReturnUrl().subscribe(returnUrl => {
       if (returnUrl) {
-        window.location.href = returnUrl;
+        this.leaveLoginTo(returnUrl);
       }
     });
+  }
+
+  /**
+   * Every departure from the login towards the application goes through here: its
+   * page must not stay in history, or going back from the application lands on a
+   * finished login that the Verifier no longer knows. Opening the wallet is not one:
+   * going back from it must return to the login.
+   */
+  private leaveLoginTo(url: string): void {
+    window.location.replace(url);
   }
 
   private leaveWalletStep(): void {
@@ -468,7 +478,7 @@ export class LoginComponent implements OnInit, OnDestroy {
         this.showSuccess = true;
         this.clearCountdown();
         setTimeout(() => {
-          window.location.href = redirectUrl;
+          this.leaveLoginTo(redirectUrl);
         }, 800);
       },
       error: (err: unknown) => {
