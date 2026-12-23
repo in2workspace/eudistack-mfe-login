@@ -207,7 +207,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     if (!this.walletRedirectUrl) return;
     const opened = window.open(this.walletRedirectUrl, '_blank');
     if (!opened) {
-      window.location.href = this.walletRedirectUrl;
+      this.leaveLoginTo(this.walletRedirectUrl);
     }
   }
 
@@ -231,7 +231,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.step.set('validating');
     this.certificateSub = this.certificateLoginService.login(this.state).subscribe(result => {
       if ('redirectUri' in result) {
-        window.location.href = result.redirectUri;
+        this.leaveLoginTo(result.redirectUri);
       } else {
         this.certificateErrorReason.set(result.reason);
         this.step.set('error');
@@ -246,7 +246,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.aborting = true;
     this.loginSessionService.abort(this.state).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(returnUrl => {
       if (returnUrl) {
-        window.location.href = returnUrl;
+        this.leaveLoginTo(returnUrl);
         return;
       }
       this.aborting = false;
@@ -301,9 +301,18 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.step.set('expired');
     this.timerSub = this.resolveReturnUrl().subscribe(returnUrl => {
       if (returnUrl) {
-        window.location.href = returnUrl;
+        this.leaveLoginTo(returnUrl);
       }
     });
+  }
+
+  /**
+   * Every departure from the login goes through here: its page must not stay in
+   * history, or going back from the application lands on a finished login that
+   * the Verifier no longer knows.
+   */
+  private leaveLoginTo(url: string): void {
+    window.location.replace(url);
   }
 
   private leaveWalletStep(): void {
@@ -354,7 +363,7 @@ export class LoginComponent implements OnInit, OnDestroy {
         this.showSuccess = true;
         this.clearCountdown();
         setTimeout(() => {
-          window.location.href = redirectUrl;
+          this.leaveLoginTo(redirectUrl);
         }, 800);
       },
       error: (err: unknown) => {
@@ -374,7 +383,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     ).subscribe(returnUrl => {
       if (returnUrl) {
         this.sseSub?.unsubscribe();
-        window.location.href = returnUrl;
+        this.leaveLoginTo(returnUrl);
       }
     });
   }

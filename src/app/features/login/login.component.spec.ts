@@ -125,7 +125,17 @@ describe('LoginComponent', () => {
     return TestBed.inject(LoginMethodsService).startWallet as jest.Mock;
   }
 
-  // Several suites replace window.location with a bare { href } mock. Restore the real one after
+  function mockLocation(): jest.Mock {
+    const replace = jest.fn();
+    Object.defineProperty(window, 'location', {
+      value: { href: '', replace },
+      writable: true,
+      configurable: true
+    });
+    return replace;
+  }
+
+  // Several suites replace window.location with a bare mock. Restore the real one after
   // every test: the wallet address resolves against location.origin.
   const realLocation = Object.getOwnPropertyDescriptor(window, 'location');
 
@@ -289,14 +299,6 @@ describe('LoginComponent', () => {
       fixture.detectChanges();
     }
 
-    function mockLocation() {
-      Object.defineProperty(window, 'location', {
-        value: { href: '' },
-        writable: true,
-        configurable: true
-      });
-    }
-
     function optionTitles(): string[] {
       return fixture.debugElement.queryAll(By.css('.method-option .method-title'))
         .map(el => el.nativeElement.textContent.trim());
@@ -384,12 +386,12 @@ describe('LoginComponent', () => {
       expect(fixture.debugElement.query(By.css('.timeout-card'))).toBeTruthy();
       expect(fixture.debugElement.query(By.css('app-method-selection'))).toBeNull();
       expect(TestBed.inject(LoginSessionService).abort).toHaveBeenCalledWith('s123');
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
       expect(fixture.debugElement.query(By.css('.timeout-card')).nativeElement.textContent.trim())
         .toBe('login.timeout');
 
       tick(3000);
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_ERROR_REDIRECT);
     }));
 
     it('tells the user to go back to the application when the Verifier cannot say where to return', fakeAsync(() => {
@@ -405,7 +407,7 @@ describe('LoginComponent', () => {
         .toContain('login.timeoutReturnToApp');
       expect(fixture.debugElement.query(By.css('.timeout-card button'))).toBeNull();
       tick(3000);
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
     }));
 
     it('goes to the certificate step without asking for the wallet request when the certificate is chosen', () => {
@@ -496,7 +498,7 @@ describe('LoginComponent', () => {
       fixture.debugElement.query(By.css('.back-to-application')).nativeElement.click();
 
       expect(TestBed.inject(LoginSessionService).abort).toHaveBeenCalledWith('s123');
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_ERROR_REDIRECT);
     });
 
     it('tells the user to go back to the application when the Verifier does not let the login be aborted', () => {
@@ -506,7 +508,7 @@ describe('LoginComponent', () => {
       component.backToApplication();
       fixture.detectChanges();
 
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
       expect(component.step()).toBe('expired');
       expect(component.returnUnavailable()).toBe(true);
       expect(fixture.debugElement.query(By.css('app-method-selection'))).toBeNull();
@@ -519,14 +521,6 @@ describe('LoginComponent', () => {
   describe('certificate login', () => {
     const REDIRECT = 'https://portal.example.com/cb?code=c1&state=s123';
     const RP_ERROR_REDIRECT = 'https://portal.example.com/cb?error=access_denied&state=s123';
-
-    function mockLocation() {
-      Object.defineProperty(window, 'location', {
-        value: { href: '' },
-        writable: true,
-        configurable: true
-      });
-    }
 
     function loginMock(): jest.Mock {
       return TestBed.inject(CertificateLoginService).login as jest.Mock;
@@ -588,7 +582,7 @@ describe('LoginComponent', () => {
 
       click('app-certificate-step .primary-action');
 
-      expect(window.location.href).toBe(REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(REDIRECT);
     });
 
     it.each([
@@ -664,7 +658,7 @@ describe('LoginComponent', () => {
       click('app-certificate-step .back-to-application');
 
       expect(TestBed.inject(LoginSessionService).abort).toHaveBeenCalledWith('s123');
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_ERROR_REDIRECT);
     });
 
     it('returns to the application from the error step', () => {
@@ -676,7 +670,7 @@ describe('LoginComponent', () => {
 
       click('app-certificate-error .back-to-application');
 
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_ERROR_REDIRECT);
     });
 
     it('replaces the certificate error with the go-back message when the login cannot be aborted', () => {
@@ -687,7 +681,7 @@ describe('LoginComponent', () => {
 
       click('app-certificate-error .back-to-application');
 
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
       expect(component.step()).toBe('expired');
       expect(component.returnUnavailable()).toBe(true);
       expect(query('app-certificate-error')).toBeNull();
@@ -701,7 +695,7 @@ describe('LoginComponent', () => {
 
       click('app-certificate-step .back-to-application');
 
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
       expect(query('app-certificate-step')).toBeNull();
       expect(query('.timeout-card').nativeElement.textContent).toContain('login.timeoutReturnToApp');
       expect(query('button')).toBeNull();
@@ -715,7 +709,7 @@ describe('LoginComponent', () => {
 
       click('app-certificate-error .back-to-application');
 
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
       expect(component.step()).toBe('error');
       expect(component.certificateErrorReason()).toBe('certificate_expired');
       expect(query('.timeout-card')).toBeNull();
@@ -749,7 +743,7 @@ describe('LoginComponent', () => {
       click('app-method-selection .back-to-application');
 
       expect(component.returnUnavailable()).toBe(false);
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_ERROR_REDIRECT);
     });
 
     it('aborts the login once when «Volver a la aplicación» is clicked twice', () => {
@@ -764,7 +758,7 @@ describe('LoginComponent', () => {
       response$.next(RP_ERROR_REDIRECT);
 
       expect(abort).toHaveBeenCalledTimes(1);
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_ERROR_REDIRECT);
     });
 
     it('cancels the certificate call when the component is destroyed', () => {
@@ -1082,25 +1076,32 @@ describe('LoginComponent', () => {
 
       const mockWindow = {} as Window;
       jest.spyOn(window, 'open').mockReturnValue(mockWindow);
+      const expectedUrl = `${window.location.origin}/wallet/protocol/callback?authorization_request=` +
+        encodeURIComponent('https://verifier.example.com/oid4vp/auth?nonce=abc');
+      const replace = mockLocation();
 
       component.openWallet();
 
-      const expectedUrl = `${window.location.origin}/wallet/protocol/callback?authorization_request=` +
-        encodeURIComponent('https://verifier.example.com/oid4vp/auth?nonce=abc');
       expect(window.open).toHaveBeenCalledWith(expectedUrl, '_blank');
+      expect(replace).not.toHaveBeenCalled();
     });
 
-    it('should not throw when popup is blocked (fallback to redirect)', () => {
+    it('should open the wallet in the same tab, replacing the login in history, when the popup is blocked', () => {
+      // Arrange
       createComponent(
         { authRequest: 'https://verifier.example.com/oid4vp/auth?nonce=abc' },
         { isCanonical: true }
       );
       fixture.detectChanges();
-
       jest.spyOn(window, 'open').mockReturnValue(null);
+      const walletUrl = component.walletRedirectUrl;
+      const replace = mockLocation();
 
-      expect(() => component.openWallet()).not.toThrow();
-      expect(window.open).toHaveBeenCalled();
+      // Act
+      component.openWallet();
+
+      // Assert
+      expect(replace).toHaveBeenCalledWith(walletUrl);
     });
 
     it('should do nothing when walletRedirectUrl is empty', () => {
@@ -1435,14 +1436,6 @@ describe('LoginComponent', () => {
       tick(3000);
     }));
 
-    function mockLocation() {
-      Object.defineProperty(window, 'location', {
-        value: { href: '' },
-        writable: true,
-        configurable: true
-      });
-    }
-
     function abortMock(): jest.Mock {
       return TestBed.inject(LoginSessionService).abort as jest.Mock;
     }
@@ -1472,10 +1465,10 @@ describe('LoginComponent', () => {
       fixture.detectChanges();
 
       tick(120_000 + 2999);
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
 
       tick(1);
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_ERROR_REDIRECT);
 
       component.ngOnDestroy();
     }));
@@ -1488,11 +1481,11 @@ describe('LoginComponent', () => {
       fixture.detectChanges();
 
       tick(120_000 + 5000);
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
 
       response$.next(RP_ERROR_REDIRECT);
       response$.complete();
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_ERROR_REDIRECT);
 
       component.ngOnDestroy();
     }));
@@ -1511,7 +1504,7 @@ describe('LoginComponent', () => {
       tick(120_000 + 10_000);
       fixture.detectChanges();
 
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
       expect(component.timedOut).toBe(true);
       expect(component.returnUnavailable()).toBe(true);
       expect(fixture.nativeElement.querySelector('.timeout-card').textContent).toContain('login.timeoutReturnToApp');
@@ -1529,15 +1522,11 @@ describe('LoginComponent', () => {
       component.ngOnDestroy();
       tick(2000);
 
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
     }));
 
     it('should not redirect before timeout elapses', fakeAsync(() => {
-      Object.defineProperty(window, 'location', {
-        value: { href: '' },
-        writable: true,
-        configurable: true
-      });
+      mockLocation();
 
       createComponent({ authRequest: 'openid4vp://request', state: 's123' });
       fixture.detectChanges();
@@ -1545,7 +1534,7 @@ describe('LoginComponent', () => {
       tick(119_999);
 
       expect(component.timedOut).toBe(false);
-      expect(window.location.href).toBe('');
+      expect(window.location.replace).not.toHaveBeenCalled();
 
       component.ngOnDestroy();
     }));
@@ -1579,8 +1568,24 @@ describe('LoginComponent', () => {
 
       tick(3000);
       expect(sse.isOpen()).toBe(false);
-      expect(window.location.href).toBe(RP_ERROR_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_ERROR_REDIRECT);
 
+      component.ngOnDestroy();
+    }));
+
+    it('replaces the login in history with the application once the wallet completes it', fakeAsync(() => {
+      // Arrange
+      const replace = mockLocation();
+      createComponent({ authRequest: 'openid4vp://request', state: 's123' });
+      const sse = mockSse();
+      fixture.detectChanges();
+
+      // Act
+      sse.events$.next(RP_SUCCESS_REDIRECT);
+      tick(800);
+
+      // Assert
+      expect(replace).toHaveBeenCalledWith(RP_SUCCESS_REDIRECT);
       component.ngOnDestroy();
     }));
 
@@ -1603,7 +1608,8 @@ describe('LoginComponent', () => {
       abortResponse$.complete();
       tick(5000);
 
-      expect(window.location.href).toBe(RP_SUCCESS_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_SUCCESS_REDIRECT);
+      expect(window.location.replace).not.toHaveBeenCalledWith(RP_ERROR_REDIRECT);
 
       component.ngOnDestroy();
     }));
@@ -1622,7 +1628,7 @@ describe('LoginComponent', () => {
       sse.events$.next(RP_SUCCESS_REDIRECT);
       tick(800);
 
-      expect(window.location.href).toBe(RP_SUCCESS_REDIRECT);
+      expect(window.location.replace).toHaveBeenCalledWith(RP_SUCCESS_REDIRECT);
 
       component.ngOnDestroy();
     }));
