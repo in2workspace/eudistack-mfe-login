@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-28
+
+### Added
+
+- **EUD-414 — DNIe or chip card**: when `LEGACY_CERT_BASE_URL` is set, the method selection offers «Certificate on this computer» and «DNIe or chip card» next to the wallet, with a note about the certificate window; the DNIe calls the compatible address (TLS 1.2 only). Without it, or left as `${LEGACY_CERT_BASE_URL}`, nothing changes.
+- **EUD-414 — identification not completed**: a cancelled certificate choice or a network error no longer ends on the error screen: it offers the other option, repeating the same one and «Exit». The PIN warning and the help show only once their texts exist.
+
+### Changed
+
+- **EUD-414 — one certificate prompt**: the certificate login is a CORS simple request (tenant in the `tenant` query parameter, `state` as a form, no `X-Tenant` nor JSON), so the browser does not send a preflight on a second TLS connection and asks for the card and its PIN once.
+- **EUD-414 — `level_not_met`** asks for the signature certificate and, with the DNIe, not the authentication one (es, en, ca).
+- **EUD-414 — method selection for screen readers**: each option is named by its title (`aria-labelledby`) and described by its text (`aria-describedby`); «Elegir» is no longer read on every option.
+- **EUD-414 — CI**: `LEGACY_CERT_BASE_URL` is required in `runtime_required_variables` of `cd-dev.yml`, `deploy-pro.yml` and `release.yml`.
+
 ## [3.5.0] - 2026-12-22
 
 ### Changed (hotfix/cgcom-ux-improvements, pending client approval)

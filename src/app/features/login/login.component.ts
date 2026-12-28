@@ -11,10 +11,15 @@ import { debounceTime, filter, map, tap } from 'rxjs/operators';
 import { SSE_VALIDATION_CODE, SseService, SseValidationError } from '../../core/services/sse.service';
 import { LoginSessionService } from '../../core/services/login-session.service';
 import { LoginMethod, LoginMethodsService } from '../../core/services/login-methods.service';
-import { CertificateLoginReason, CertificateLoginService } from '../../core/services/certificate-login.service';
-import { MethodSelectionComponent } from './method-selection/method-selection.component';
+import {
+  CertificateChannel,
+  CertificateLoginReason,
+  CertificateLoginService
+} from '../../core/services/certificate-login.service';
+import { LoginOption, MethodSelectionComponent } from './method-selection/method-selection.component';
 import { CertificateStepComponent } from './certificate-step/certificate-step.component';
 import { CertificateValidatingComponent } from './certificate-validating/certificate-validating.component';
+import { CertificateNotCompletedComponent } from './certificate-not-completed/certificate-not-completed.component';
 import { CertificateErrorComponent } from './certificate-error/certificate-error.component';
 import { WalletPlace, WalletPlaceComponent } from './wallet-place/wallet-place.component';
 import { DeviceKind, deviceKind } from '../../core/device/device-kind';
@@ -41,7 +46,16 @@ const QR_MAX_SIZE_PX = 300;
 const QR_FRAME_ALLOWANCE_PX = 36;
 const RESIZE_DEBOUNCE_MS = 120;
 
-export type LoginStep = 'loading' | 'methods' | 'walletPlace' | 'wallet' | 'certificate' | 'validating' | 'expired' | 'error';
+export type LoginStep =
+  | 'loading'
+  | 'methods'
+  | 'walletPlace'
+  | 'wallet'
+  | 'certificate'
+  | 'validating'
+  | 'not-completed'
+  | 'expired'
+  | 'error';
 
 const VALIDATION_ERROR_MESSAGES: Record<string, string> = {
   [SSE_VALIDATION_CODE.CREDENTIAL_REVOKED]: 'login.errorCredentialRevoked',
@@ -85,6 +99,7 @@ function validationErrorMessage(err: unknown): string {
     MethodSelectionComponent,
     CertificateStepComponent,
     CertificateValidatingComponent,
+    CertificateNotCompletedComponent,
     CertificateErrorComponent,
     WalletPlaceComponent
   ],
@@ -112,7 +127,11 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   readonly step = signal<LoginStep>('wallet');
   readonly methods = signal<LoginMethod[]>([]);
-  readonly hasOtherMethods = computed(() => this.methods().length > 1);
+  readonly methodOptions = computed<LoginOption[]>(() =>
+    this.methods().flatMap((method): LoginOption[] => method === 'x509' && this.offersDnie ? ['x509', 'dnie'] : [method])
+  );
+  readonly hasOtherMethods = computed(() => this.methodOptions().length > 1);
+  readonly certificateChannel = signal<CertificateChannel>('standard');
   readonly certificateErrorReason = signal<CertificateLoginReason | null>(null);
   readonly returnUnavailable = signal(false);
   /** Last place chosen in this browser: it goes first and carries a mark. */
@@ -169,6 +188,7 @@ export class LoginComponent implements OnInit, OnDestroy {
   private readonly loginSessionService = inject(LoginSessionService);
   private readonly loginMethodsService = inject(LoginMethodsService);
   private readonly certificateLoginService = inject(CertificateLoginService);
+  readonly offersDnie = this.certificateLoginService.dnieAvailable();
 
   /**
    * Absolute base address of the tenant's wallet, or `null` when there is no usable one.
@@ -294,8 +314,8 @@ export class LoginComponent implements OnInit, OnDestroy {
     }
   }
 
-  chooseMethod(method: LoginMethod): void {
-    if (method === 'wallet') {
+  chooseMethod(option: LoginOption): void {
+    if (option === 'wallet') {
       if (this.asksWalletPlace) {
         this.lastWalletPlace.set(readStoredWalletPlace());
         this.step.set('walletPlace');
@@ -305,7 +325,7 @@ export class LoginComponent implements OnInit, OnDestroy {
     } else {
       // The doctor has just chosen the certificate: the browser asks for it at once. The certificate step stays
       // only when it is the sole method, as the first screen of the sign-in.
-      this.startCertificateLogin();
+      this.startCertificateLogin(option === 'dnie' ? 'dnie' : 'standard');
     }
   }
 
@@ -336,14 +356,15 @@ export class LoginComponent implements OnInit, OnDestroy {
     this.step.set('methods');
   }
 
-  startCertificateLogin(): void {
+  startCertificateLogin(channel: CertificateChannel): void {
+    this.certificateSub?.unsubscribe();
+    this.certificateChannel.set(channel);
     this.step.set('validating');
-    this.certificateSub = this.certificateLoginService.login(this.state).subscribe(result => {
+    this.certificateSub = this.certificateLoginService.login(this.state, channel).subscribe(result => {
       if ('redirectUri' in result) {
         window.location.href = result.redirectUri;
       } else {
-        this.certificateErrorReason.set(result.reason);
-        this.step.set('error');
+        this.showCertificateFailure(result.reason);
       }
     });
   }
@@ -384,6 +405,15 @@ export class LoginComponent implements OnInit, OnDestroy {
     url.pathname = `${path}/protocol/callback`;
     url.searchParams.set('authorization_request', authRequest);
     return url.href;
+  }
+
+  private showCertificateFailure(reason: CertificateLoginReason): void {
+    if (reason === 'certificate_missing') {
+      this.step.set('not-completed');
+      return;
+    }
+    this.certificateErrorReason.set(reason);
+    this.step.set('error');
   }
 
   private requestWallet(): void {
@@ -432,12 +462,13 @@ export class LoginComponent implements OnInit, OnDestroy {
           return;
         }
         this.methods.set(methods);
-        if (methods.length === 1) {
-          if (methods[0] === 'x509') {
+        const options = this.methodOptions();
+        if (options.length === 1) {
+          if (options[0] === 'x509') {
             // The only method: its step is the first screen, so the browser does not ask with no context.
             this.step.set('certificate');
           } else {
-            this.chooseMethod(methods[0]);
+            this.chooseMethod(options[0]);
           }
         } else {
           this.step.set('methods');

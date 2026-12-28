@@ -19,20 +19,31 @@ export const CERTIFICATE_LOGIN_REASONS = [
 
 export type CertificateLoginReason = typeof CERTIFICATE_LOGIN_REASONS[number];
 
+export type CertificateChannel = 'standard' | 'dnie';
+
+export interface CertificateLoginSuccess {
+  redirectUri: string;
+}
+
 export type CertificateLoginResult =
-  | { redirectUri: string }
+  | CertificateLoginSuccess
   | { reason: CertificateLoginReason };
 
 const TENANT_PLACEHOLDER = '{tenant}';
+const UNSUBSTITUTED_VARIABLE = '${';
 
 @Injectable({ providedIn: 'root' })
 export class CertificateLoginService {
   private readonly tenantService = inject(TenantService);
 
-  login(state: string): Observable<CertificateLoginResult> {
+  dnieAvailable(): boolean {
+    return this.configuredBaseUrl('dnie') !== '';
+  }
+
+  login(state: string, channel: CertificateChannel = 'standard'): Observable<CertificateLoginResult> {
     return new Observable<CertificateLoginResult>(subscriber => {
       const controller = new AbortController();
-      this.post(state, controller.signal).then(
+      this.post(state, channel, controller.signal).then(
         result => {
           subscriber.next(result);
           subscriber.complete();
@@ -43,20 +54,20 @@ export class CertificateLoginService {
     });
   }
 
-  private async post(state: string, signal: AbortSignal): Promise<CertificateLoginResult> {
-    const baseUrl = this.baseUrl();
+  private async post(state: string, channel: CertificateChannel, signal: AbortSignal): Promise<CertificateLoginResult> {
+    const baseUrl = this.baseUrl(channel);
     if (!baseUrl) {
       return { reason: 'trust_validation_unavailable' };
     }
 
     let response: Response;
     try {
-      response = await fetch(`${baseUrl}/api/login/certificate`, {
+      const tenant = encodeURIComponent(this.tenantService.tenant());
+      response = await fetch(`${baseUrl}/api/login/certificate?tenant=${tenant}`, {
         method: 'POST',
         mode: 'cors',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json', 'X-Tenant': this.tenantService.tenant() },
-        body: JSON.stringify({ state }),
+        body: new URLSearchParams({ state }),
         signal,
       });
     } catch {
@@ -70,12 +81,20 @@ export class CertificateLoginService {
     return { reason: this.toReason(body?.type, response.status) };
   }
 
-  private baseUrl(): string {
-    let url = (environment.cert_base_url ?? '').replaceAll(TENANT_PLACEHOLDER, this.tenantService.tenant());
+  private baseUrl(channel: CertificateChannel): string {
+    let url = this.configuredBaseUrl(channel).replaceAll(TENANT_PLACEHOLDER, this.tenantService.tenant());
     while (url.endsWith('/')) {
       url = url.slice(0, -1);
     }
     return url;
+  }
+
+  private configuredBaseUrl(channel: CertificateChannel): string {
+    if (channel === 'standard') {
+      return environment.cert_base_url ?? '';
+    }
+    const legacy = environment.legacy_cert_base_url ?? '';
+    return legacy.includes(UNSUBSTITUTED_VARIABLE) ? '' : legacy.trim();
   }
 
   private toReason(type: unknown, status: number): CertificateLoginReason {

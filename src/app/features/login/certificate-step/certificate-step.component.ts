@@ -1,6 +1,7 @@
 import { Component, CUSTOM_ELEMENTS_SCHEMA, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
+import { CertificateChannel } from '../../../core/services/certificate-login.service';
 
 @Component({
   selector: 'app-certificate-step',
@@ -12,7 +13,7 @@ import { TranslateModule } from '@ngx-translate/core';
 })
 export class CertificateStepComponent {
   readonly canChangeMethod = input(false);
-  readonly confirmed = output<void>();
+  readonly chosen = output<CertificateChannel>();
   readonly changeMethod = output<void>();
   readonly backToApplication = output<void>();
 }

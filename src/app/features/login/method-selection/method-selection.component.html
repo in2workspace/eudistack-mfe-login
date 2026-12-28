@@ -1,18 +1,25 @@
 <ul class="method-list">
   <li *ngFor="let method of methods()">
-    <button type="button" class="method-option" (click)="methodChosen.emit(method)">
-      <ion-icon [name]="methodIcons[method]" class="method-icon" aria-hidden="true"></ion-icon>
+    <button type="button" class="method-option" (click)="methodChosen.emit(method)"
+            [attr.aria-labelledby]="'method-' + method + '-title'"
+            [attr.aria-describedby]="'method-' + method + '-desc'">
+      <ion-icon [name]="icon(method)" class="method-icon" aria-hidden="true"></ion-icon>
       <span class="method-body">
-        <span class="method-title">{{ 'login.methods.' + method + '.title' | translate }}</span>
-        <span class="method-desc">{{ 'login.methods.' + method + '.desc' | translate }}</span>
+        <span class="method-title" [id]="'method-' + method + '-title'">{{ textKey(method) + '.title' | translate }}</span>
+        <span class="method-desc" [id]="'method-' + method + '-desc'">{{ textKey(method) + '.desc' | translate }}</span>
       </span>
-      <span class="method-select">
+      <span class="method-select" aria-hidden="true">
         {{ 'login.methods.select' | translate }}
         <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
       </span>
     </button>
   </li>
 </ul>
+
+<p class="window-note" *ngIf="offersDnie()">
+  <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+  <span>{{ 'login.certificate.windowNote' | translate }}</span>
+</p>
 
 <button type="button" class="back-to-application" (click)="backToApplication.emit()">
   {{ 'login.backToApplication' | translate }}

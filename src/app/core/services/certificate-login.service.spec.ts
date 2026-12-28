@@ -12,6 +12,7 @@ describe('CertificateLoginService', () => {
   let service: CertificateLoginService;
   let fetchMock: jest.Mock;
   const originalBaseUrl = environment.cert_base_url;
+  const originalLegacyBaseUrl = environment.legacy_cert_base_url;
 
   beforeEach(() => {
     fetchMock = jest.fn();
@@ -24,27 +25,110 @@ describe('CertificateLoginService', () => {
 
   afterEach(() => {
     environment.cert_base_url = originalBaseUrl;
+    environment.legacy_cert_base_url = originalLegacyBaseUrl;
   });
 
-  it('should POST the state and the tenant to the certificate address of the tenant with CORS and credentials', async () => {
+  it('should POST the state as a form and the tenant in the query, with CORS and credentials', async () => {
     environment.cert_base_url = 'https://{tenant}-cert.stg.eudistack.net/verifier/';
     fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
 
     await firstValueFrom(service.login('s1'));
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe('https://cgcom-cert.stg.eudistack.net/verifier/api/login/certificate');
-    expect(init).toEqual(expect.objectContaining({
-      method: 'POST',
-      mode: 'cors',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', 'X-Tenant': 'cgcom' },
-      body: JSON.stringify({ state: 's1' }),
-    }));
+    expect(url).toBe('https://cgcom-cert.stg.eudistack.net/verifier/api/login/certificate?tenant=cgcom');
+    expect(init).toEqual(expect.objectContaining({ method: 'POST', mode: 'cors', credentials: 'include' }));
+    expect(init.body).toBeInstanceOf(URLSearchParams);
+    expect(init.body.toString()).toBe('state=s1');
+  });
+
+  it('should send a CORS simple request, so the browser asks for the certificate on a single connection', async () => {
+    environment.cert_base_url = 'https://secure.stg.eudistack.net/verifier';
+    environment.legacy_cert_base_url = 'https://secure-d.stg.eudistack.net/verifier';
+    fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
+
+    await firstValueFrom(service.login('s1', 'dnie'));
+    await firstValueFrom(service.login('s1', 'standard'));
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init.headers).toBeUndefined();
+      expect(init.body).toBeInstanceOf(URLSearchParams);
+    }
+  });
+
+  it('should encode the tenant in the query', async () => {
+    environment.cert_base_url = 'https://secure.stg.eudistack.net/verifier';
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: TenantService, useValue: { tenant: () => 'a&b=c' } }]
+    });
+    fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
+
+    await firstValueFrom(TestBed.inject(CertificateLoginService).login('s1'));
+
+    expect(fetchMock.mock.calls[0][0]).toBe('https://secure.stg.eudistack.net/verifier/api/login/certificate?tenant=a%26b%3Dc');
+  });
+
+  it('should POST to the DNIe address of the tenant when the DNIe channel is chosen', async () => {
+    environment.cert_base_url = 'https://secure.stg.eudistack.net/verifier';
+    environment.legacy_cert_base_url = 'https://{tenant}-d.stg.eudistack.net/verifier/';
+    fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
+
+    await firstValueFrom(service.login('s1', 'dnie'));
+
+    expect(fetchMock.mock.calls[0][0]).toBe('https://cgcom-d.stg.eudistack.net/verifier/api/login/certificate?tenant=cgcom');
+  });
+
+  it('should POST to the usual address when no channel is given', async () => {
+    environment.cert_base_url = 'https://secure.stg.eudistack.net/verifier';
+    environment.legacy_cert_base_url = 'https://secure-d.stg.eudistack.net/verifier';
+    fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
+
+    await firstValueFrom(service.login('s1'));
+
+    expect(fetchMock.mock.calls[0][0]).toBe('https://secure.stg.eudistack.net/verifier/api/login/certificate?tenant=cgcom');
+  });
+
+  it('should offer the DNIe when its address is configured', () => {
+    environment.legacy_cert_base_url = 'https://secure-d.stg.eudistack.net/verifier';
+
+    expect(service.dnieAvailable()).toBe(true);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['blank', '  '],
+    ['missing', undefined],
+    ['left unsubstituted by the deployment', '${LEGACY_CERT_BASE_URL}'],
+  ])('should not offer the DNIe when its address is %s', (_, value) => {
+    environment.legacy_cert_base_url = value;
+
+    expect(service.dnieAvailable()).toBe(false);
+  });
+
+  it('should not call any address through the DNIe channel when its address is not configured', async () => {
+    environment.legacy_cert_base_url = '${LEGACY_CERT_BASE_URL}';
+
+    const result = await firstValueFrom(service.login('s1', 'dnie'));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result).toEqual({ reason: 'trust_validation_unavailable' });
   });
 
   it('should emit the redirect URI when the login is completed', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1' }));
+
+    const result = await firstValueFrom(service.login('s1'));
+
+    expect(result).toEqual({ redirectUri: 'https://portal.example.com/cb?code=c1&state=s1' });
+  });
+
+  it('should emit only the redirect URI, without the name or the kind of certificate the Verifier may add', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, {
+      redirect_uri: 'https://portal.example.com/cb?code=c1&state=s1',
+      display_name: 'Ana García',
+      certificate_kind: 'dnie',
+    }));
 
     const result = await firstValueFrom(service.login('s1'));
 
@@ -131,7 +215,7 @@ describe('CertificateLoginService', () => {
 
     await firstValueFrom(service.login('s1'));
 
-    expect(fetchMock.mock.calls[0][0]).toBe('https://cgcom-cert.stg.eudistack.net/verifier/api/login/certificate');
+    expect(fetchMock.mock.calls[0][0]).toBe('https://cgcom-cert.stg.eudistack.net/verifier/api/login/certificate?tenant=cgcom');
   });
 
   it('should emit the error when the call cannot be prepared', async () => {
