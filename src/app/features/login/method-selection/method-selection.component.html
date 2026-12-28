@@ -1,12 +1,14 @@
 <ul class="method-list">
   <li *ngFor="let method of methods()">
-    <button type="button" class="method-option" (click)="methodChosen.emit(method)">
+    <button type="button" class="method-option" (click)="methodChosen.emit(method)"
+            [attr.aria-labelledby]="'method-' + method + '-title'"
+            [attr.aria-describedby]="'method-' + method + '-desc'">
       <ion-icon [name]="icon(method)" class="method-icon" aria-hidden="true"></ion-icon>
       <span class="method-body">
-        <span class="method-title">{{ textKey(method) + '.title' | translate }}</span>
-        <span class="method-desc">{{ textKey(method) + '.desc' | translate }}</span>
+        <span class="method-title" [id]="'method-' + method + '-title'">{{ textKey(method) + '.title' | translate }}</span>
+        <span class="method-desc" [id]="'method-' + method + '-desc'">{{ textKey(method) + '.desc' | translate }}</span>
       </span>
-      <span class="method-select">
+      <span class="method-select" aria-hidden="true">
         {{ 'login.methods.select' | translate }}
         <ion-icon name="chevron-forward-outline" aria-hidden="true"></ion-icon>
       </span>

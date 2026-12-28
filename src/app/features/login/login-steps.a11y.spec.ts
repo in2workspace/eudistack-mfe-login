@@ -48,6 +48,25 @@ describe('Accessibility of the login steps', () => {
     expect(await axe(fixture.nativeElement, COMPONENT_RULES)).toHaveNoViolations();
   });
 
+  it('method selection, names each option by its title and describes it by its text', async () => {
+    const fixture = await render(MethodSelectionComponent, { methods: ['x509', 'dnie', 'wallet'] });
+    const element: HTMLElement = fixture.nativeElement;
+    const textOf = (ids: string | null) =>
+      (ids ?? '').split(' ').map(id => element.querySelector(`#${id}`)?.textContent?.trim()).join(' ');
+
+    const options = Array.from(element.querySelectorAll('button.method-option')).map(button => ({
+      name: textOf(button.getAttribute('aria-labelledby')),
+      description: textOf(button.getAttribute('aria-describedby')),
+    }));
+
+    expect(options).toEqual([
+      { name: es['login.certificate.standard.title'], description: es['login.certificate.standard.desc'] },
+      { name: es['login.certificate.dnie.title'], description: es['login.certificate.dnie.desc'] },
+      { name: es['login.methods.wallet.title'], description: es['login.methods.wallet.desc'] },
+    ]);
+    expect(element.querySelector('.method-select')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('certificate step, when the certificate is the only method', async () => {
     const fixture = await render(CertificateStepComponent);
 
