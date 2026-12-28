@@ -16,6 +16,9 @@ import {
   chevronBackOutline,
   informationCircleOutline,
   alertCircleOutline,
+  desktopOutline,
+  phonePortraitOutline,
+  tabletPortraitOutline,
 } from 'ionicons/icons';
 import { appConfig } from './app/app.config';
 import { AppComponent } from './app/app.component';
@@ -40,6 +43,9 @@ addIcons({
   'chevron-back-outline': chevronBackOutline,
   'information-circle-outline': informationCircleOutline,
   'alert-circle-outline': alertCircleOutline,
+  'desktop-outline': desktopOutline,
+  'phone-portrait-outline': phonePortraitOutline,
+  'tablet-portrait-outline': tabletPortraitOutline,
 });
 
 bootstrapApplication(AppComponent, appConfig)

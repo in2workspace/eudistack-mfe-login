@@ -2,8 +2,6 @@
 
 ## [Unreleased]
 
-## [3.4.4] - 2026-12-21
-
 ### Added
 
 - **EUD-414 — DNIe or chip card**: when `LEGACY_CERT_BASE_URL` is set, the method selection offers «Certificate on this computer» and «DNIe or chip card» next to the wallet, with a note about the certificate window; the DNIe calls the compatible address (TLS 1.2 only). Without it, or left as `${LEGACY_CERT_BASE_URL}`, nothing changes.
@@ -13,6 +11,25 @@
 
 - **EUD-414 — one certificate prompt**: the certificate login is a CORS simple request (tenant in the `tenant` query parameter, `state` as a form, no `X-Tenant` nor JSON), so the browser does not send a preflight on a second TLS connection and asks for the card and its PIN once.
 - **EUD-414 — `level_not_met`** asks for the signature certificate and, with the DNIe, not the authentication one (es, en, ca).
+
+## [3.5.0] - 2026-12-22
+
+### Changed (hotfix/cgcom-ux-improvements, pending client approval)
+
+- **Phone, tablet or computer by what the user has in hand (UX CGCOM, 16/12/2026)**: the place of the wallet no longer depends only on the window width. A touch pointer with a screen short side under 600 px is a phone, also turned sideways, and opens the wallet here with no question (`deviceKind`, `sameDeviceFirst`). Before, a phone turned sideways asked "¿Dónde tienes tu cartera?" with "En mi móvil". On a tablet the first card says "En esta tableta" (`login.place.tablet.*`, es, ca and en), with its icon (`tablet-portrait-outline` registered in `addIcons`).
+- **No certificate step after choosing the certificate**: with several methods, choosing "Certificado digital o DNIe" calls the certificate address at once and the browser asks for the certificate; the step "Entra con tu certificado digital o DNIe" repeated a choice just made. When the certificate is the only method, its step stays as the first screen, so the browser does not ask with no context. The waiting screen says what to choose and to put the DNIe in the reader (`login.certificate.chooseHint`), and the "no certificate chosen" error says it too. Texts in es, ca and en.
+- **Closer to the access physicians already know (review of 9 services, 15/12/2026)**: the method is "Certificado digital o DNIe" ("Instalado en este ordenador o en tu DNIe"), as in REMPe and Cl@ve. The certificate step says that representative and seal certificates do not work, and asks to put the DNIe in the reader before continuing (`login.certificate.dnieHint`). The method choice shows the support card with "¿No puedes identificarte?" (`login.support.cantSignIn`), as the Seguridad Social does; it shows only when the tenant has a `supportUrl`. Texts in es, ca and en; the support card template takes the question as a parameter, with no new styles.
+- **Clients that only offer the wallet get the question too**: the Verifier sends them straight to the page with the request in the address, and the page went to the QR with no way to open the wallet on this computer. On a desktop it now asks "¿Dónde tienes tu cartera?" first. Phones, and tenants without a usable wallet address, go on as before.
+
+- **Ask where the wallet is and open it in the same tab**: on a desktop layout, after the wallet method, the page asks "¿Dónde tienes tu cartera?" with two equal cards ("En este ordenador", "En mi móvil"). The last choice of the browser is kept in `localStorage` (`eudistack.login.walletPlace`, no personal data), goes first and carries a mark; the question is always asked. "En este ordenador" and the mobile button call `POST /api/login/wallet/same-device` (same origin, with cookies) and open the wallet in this tab, without SSE. "En mi móvil" shows the QR as before, with a link to change the choice. The question is asked only when this device can open the wallet: on a custom domain without an https wallet address the wallet goes straight to the QR, which carries the `openid4vp://` request for the wallet's scanner, with no link back to the question (before, "En este ordenador" stayed on the spinner). Back from the wallet with the browser, a page restored from the bfcache (`pageshow` with `persisted`) can open the wallet again: "En este ordenador" goes back to the question and the mobile button is enabled. The login wait is 300 s (`expires_in` of the Verifier first) and the countdown shows only in the last 60 s. Texts in es, ca and en; the card styles of the method choice move to a shared partial, with no new CSS.
+- **Plain language in the login texts (language review of the DoctorID journey)**: es, ca and en texts of the method choice, the wallet QR, the certificate step and the errors. One word for one thing: "cartera digital" then "cartera" (no "Wallet Digital" or "EUDI Wallet"), "acreditación" instead of "credencial" and "atestación", "código QR" for the code that is scanned, "comprobar" instead of "verificar". The method choice no longer shows the security level notice (`login.methods.levelNotice.*` keys, the `levelNoticeKey` input and its style are removed, and so is the `essentialLevel` state that only the notice read). Texts only; no new styles.
+- **Wallet code expiry (UX review CGCOM, point 2)**: when the wallet QR expires the login is no longer aborted and the user is not sent back to the application after 3 seconds. The page shows "El código QR ha caducado." with "Crear un código QR nuevo" (a new wallet code for the same login) and "Cambiar de método". The Verifier renews the request of the same login until the method-selection time of the login ends (600 s by default, Verifier hotfix/cgcom-ux-improvements, #177); after that the new code is answered with 404 and the page goes to the expired screen as before. Both are deployed together. Texts in es, ca and en (`login.walletCodeExpired`, `login.newWalletCode`).
+
+## [3.4.4] - 2026-12-16
+
+### Fixed
+
+- **EUD-409 — after a deployment the login no longer shows translation keys**: the browser kept `assets/i18n/{lang}.json` for a year, so a person who had already opened the login could get the new screens with the old texts (`login.methods.title` instead of the text). The texts are now asked for as `assets/i18n/{lang}.json?v=<id>`, where `<id>` is a hash of `src/assets/i18n/*.json` that `npm run i18n:generate` writes before every build, test run and `npm start` (not committed); a text file that is not valid JSON stops the build. The files keep their path. The deployment workflows use the `eudistack-devops-workflows` revision that uploads the texts with `Cache-Control: no-cache` and publishes `index.html` after the CloudFront invalidation; the PRO fallback asks for `release_workflow_sha`, the central release workflow revision the release run used.
 
 ## [3.4.3] - 2026-12-15
 

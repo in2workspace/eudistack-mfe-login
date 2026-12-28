@@ -9,6 +9,7 @@ import { TranslateModule } from '@ngx-translate/core';
   template: `
     <div class="spinner" aria-hidden="true"></div>
     <p class="step-text">{{ 'login.certificate.validating' | translate }}</p>
+    <p class="step-text step-hint">{{ 'login.certificate.chooseHint' | translate }}</p>
   `,
   styleUrls: ['./certificate-validating.component.scss']
 })

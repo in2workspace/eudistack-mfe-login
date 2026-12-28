@@ -21,7 +21,6 @@ const METHOD_ICONS: Record<LoginOption, string> = {
 })
 export class MethodSelectionComponent {
   readonly methods = input.required<LoginOption[]>();
-  readonly levelNoticeKey = input<string | null>(null);
   readonly methodChosen = output<LoginOption>();
   readonly backToApplication = output<void>();
   readonly offersDnie = computed(() => this.methods().includes('dnie'));

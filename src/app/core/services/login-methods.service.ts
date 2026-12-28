@@ -26,4 +26,16 @@ export class LoginMethodsService {
   startWallet(state: string): Observable<WalletRequest> {
     return this.http.post<WalletRequest>(`${environment.api_base_url}/api/login/wallet`, null, { params: { state } });
   }
+
+  /**
+   * Same-device request: the wallet opens on the device of this browser and returns to it.
+   * It needs the `__Host-sso-tx` cookie of the login, so the UI and the Verifier must share
+   * the origin. Each call returns a new request; the QR request stays valid in parallel.
+   */
+  startSameDeviceWallet(state: string): Observable<WalletRequest> {
+    return this.http.post<WalletRequest>(`${environment.api_base_url}/api/login/wallet/same-device`, null, {
+      params: { state },
+      withCredentials: true
+    });
+  }
 }

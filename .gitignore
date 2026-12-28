@@ -43,3 +43,6 @@ Thumbs.db
 
 # Generated inventory (CycloneDX SBOM) — built in CI, never committed
 /build/sbom
+
+# Build identifier of the texts, written at build time (npm run i18n:generate)
+/src/app/core/i18n/generated/

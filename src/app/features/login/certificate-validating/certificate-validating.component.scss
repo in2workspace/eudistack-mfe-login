@@ -16,3 +16,11 @@
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 3s; }
 }
+
+// The browser's certificate window may be open over this screen: what to choose, for whoever reads it.
+.step-hint {
+  max-width: 420px;
+  margin: 0;
+  text-align: center;
+  opacity: 0.85;
+}
